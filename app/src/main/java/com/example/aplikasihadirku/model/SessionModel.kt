@@ -7,10 +7,11 @@ data class ClassSessionDto(
     @SerializedName("course_id") val courseId: Int,
     @SerializedName("pertemuan_ke") val pertemuanKe: Int,
     val topik: String,
-    val tanggal: String,
-    @SerializedName("waktu_mulai") val waktuMulai: String,
-    @SerializedName("waktu_selesai") val waktuSelesai: String,
-    val status: String, // DIBUKA | DITUTUP
+    @SerializedName("hari_tanggal") val hariTanggal: String,
+    @SerializedName("jam_buka") val jamBuka: String,
+    @SerializedName("jam_tutup") val jamTutup: String,
+    @SerializedName("mode_presensi") val modePresensi: String, // MANDIRI | ABSEN_PANGGIL
+    val status: String, // OPEN | CLOSED
     @SerializedName("my_attendance_status") val myAttendanceStatus: String? = null,
     @SerializedName("total_hadir") val totalHadir: Int = 0
 )
@@ -18,10 +19,11 @@ data class ClassSessionDto(
 data class SessionRequest(
     @SerializedName("pertemuan_ke") val pertemuanKe: Int,
     val topik: String,
-    val tanggal: String,
-    @SerializedName("waktu_mulai") val waktuMulai: String,
-    @SerializedName("waktu_selesai") val waktuSelesai: String,
-    val status: String = "DIBUKA"
+    @SerializedName("hari_tanggal") val hariTanggal: String,
+    @SerializedName("jam_buka") val jamBuka: String,
+    @SerializedName("jam_tutup") val jamTutup: String,
+    @SerializedName("mode_presensi") val modePresensi: String = "MANDIRI",
+    val status: String = "OPEN"
 )
 
 data class SessionListResponse(
