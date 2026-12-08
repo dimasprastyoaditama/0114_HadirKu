@@ -47,10 +47,10 @@ interface HadirKuApiService {
     @POST("api/auth/logout")
     suspend fun logout(@Body request: RefreshTokenRequest): Response<BasicResponse>
 
-    @GET("api/auth/profile")
+    @GET("api/users/me")
     suspend fun getProfile(): Response<SingleUserResponse>
 
-    @PUT("api/auth/profile")
+    @PUT("api/users/me")
     suspend fun updateProfile(@Body request: UpdateProfileRequest): Response<SingleUserResponse>
 
     // ==================== ADMIN / DATA MAHASISWA (REQ-4) ====================
