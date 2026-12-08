@@ -71,7 +71,10 @@ interface HadirKuApiService {
 
     // ==================== MATA KULIAH & ENROLLMENT (REQ-5, REQ-6) ====================
     @GET("api/courses")
-    suspend fun getCourses(): Response<CourseListResponse>
+    suspend fun getCourses(
+        @Query("search") search: String? = null,
+        @Query("semester") semester: String? = null
+    ): Response<CourseListResponse>
 
     @GET("api/courses/{id}")
     suspend fun getCourseDetail(@Path("id") courseId: Int): Response<CourseDetailResponse>
@@ -88,13 +91,13 @@ interface HadirKuApiService {
     @DELETE("api/courses/{id}")
     suspend fun deleteCourse(@Path("id") courseId: Int): Response<BasicResponse>
 
-    @POST("api/courses/{id}/enroll")
+    @POST("api/courses/{id}/enrollments")
     suspend fun enrollStudent(
         @Path("id") courseId: Int,
         @Body request: EnrollStudentRequest
     ): Response<BasicResponse>
 
-    @DELETE("api/courses/{id}/enroll/{mahasiswaId}")
+    @DELETE("api/courses/{id}/enrollments/{mahasiswaId}")
     suspend fun removeEnrollment(
         @Path("id") courseId: Int,
         @Path("mahasiswaId") mahasiswaId: Int
