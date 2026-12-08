@@ -1,223 +1,279 @@
 package com.example.aplikasihadirku.viewmodel
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aplikasihadirku.model.CourseDto
 import com.example.aplikasihadirku.model.CourseRequest
 import com.example.aplikasihadirku.repositori.HadirKuRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class CourseUiState(
-    val isLoading: Boolean = false,
     val courses: List<CourseDto> = emptyList(),
     val selectedCourse: CourseDto? = null,
+    val searchQuery: String = "",
+    val selectedSemester: String = "",
+    val isLoadingList: Boolean = false,
+    val isLoadingDetail: Boolean = false,
+    val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
-    val successMessage: String? = null
+    val successMessage: String? = null,
+    val actionCompleted: Boolean = false
 )
 
 class CourseViewModel(
     private val repository: HadirKuRepository
 ) : ViewModel() {
 
-    var uiState by mutableStateOf(CourseUiState())
-        private set
+    private val _uiState = MutableStateFlow(CourseUiState())
+    val uiState: StateFlow<CourseUiState> = _uiState.asStateFlow()
 
-    fun clearMessages() {
-        uiState = uiState.copy(errorMessage = null, successMessage = null)
+    fun updateSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
     }
 
-    fun loadCourses() {
+    fun updateSelectedSemester(semester: String) {
+        _uiState.update { it.copy(selectedSemester = semester) }
+        loadCourses(
+            search = _uiState.value.searchQuery.trim().ifBlank { null },
+            semester = semester.trim().ifBlank { null }
+        )
+    }
+
+    fun loadCourses(
+        search: String? = _uiState.value.searchQuery.trim().ifBlank { null },
+        semester: String? = _uiState.value.selectedSemester.trim().ifBlank { null }
+    ) {
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
-            repository.getCourses()
+            _uiState.update { it.copy(isLoadingList = true, errorMessage = null) }
+            repository.getCourses(search = search, semester = semester)
                 .onSuccess { list ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        courses = list
-                    )
+                    _uiState.update {
+                        it.copy(
+                            courses = list,
+                            isLoadingList = false,
+                            errorMessage = null
+                        )
+                    }
                 }
                 .onFailure { err ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        errorMessage = err.message ?: "Gagal memuat daftar mata kuliah"
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isLoadingList = false,
+                            errorMessage = err.message ?: "Gagal memuat daftar mata kuliah"
+                        )
+                    }
                 }
         }
     }
 
     fun loadCourseDetail(courseId: Int) {
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null)
+            _uiState.update { it.copy(isLoadingDetail = true, errorMessage = null) }
             repository.getCourseDetail(courseId)
                 .onSuccess { detail ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        selectedCourse = detail
-                    )
+                    _uiState.update {
+                        it.copy(
+                            selectedCourse = detail,
+                            isLoadingDetail = false,
+                            errorMessage = null
+                        )
+                    }
                 }
                 .onFailure { err ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        errorMessage = err.message ?: "Gagal memuat detail mata kuliah"
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isLoadingDetail = false,
+                            errorMessage = err.message ?: "Gagal memuat detail mata kuliah"
+                        )
+                    }
                 }
         }
     }
 
-    fun createCourse(
+    fun saveCourse(
+        courseId: Int?,
         kodeMk: String,
         namaMk: String,
         sks: Int,
         semester: String,
-        ruang: String?,
-        jadwalHariJam: String?,
-        onSuccess: () -> Unit = {}
+        ruang: String,
+        jadwalHariJam: String
     ) {
-        if (kodeMk.isBlank() || namaMk.isBlank() || semester.isBlank()) {
-            uiState = uiState.copy(errorMessage = "Kode MK, Nama MK, dan Semester wajib diisi")
+        val cleanKode = kodeMk.trim()
+        val cleanNama = namaMk.trim()
+        val cleanSemester = semester.trim()
+
+        if (cleanKode.isBlank() || cleanNama.isBlank() || cleanSemester.isBlank()) {
+            _uiState.update {
+                it.copy(errorMessage = "Kode MK, nama mata kuliah, dan semester wajib diisi.")
+            }
             return
         }
 
+        if (sks <= 0) {
+            _uiState.update {
+                it.copy(errorMessage = "Jumlah SKS harus lebih dari 0.")
+            }
+            return
+        }
+
+        val request = CourseRequest(
+            kodeMk = cleanKode,
+            namaMk = cleanNama,
+            sks = sks,
+            semester = cleanSemester,
+            ruang = ruang.trim().ifBlank { null },
+            jadwalHariJam = jadwalHariJam.trim().ifBlank { null }
+        )
+
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null, successMessage = null)
-            val request = CourseRequest(
-                kodeMk = kodeMk.trim(),
-                namaMk = namaMk.trim(),
-                sks = sks,
-                semester = semester.trim(),
-                ruang = ruang?.trim()?.takeIf { it.isNotBlank() },
-                jadwalHariJam = jadwalHariJam?.trim()?.takeIf { it.isNotBlank() }
-            )
-            repository.createCourse(request)
+            _uiState.update {
+                it.copy(
+                    isSubmitting = true,
+                    errorMessage = null,
+                    successMessage = null,
+                    actionCompleted = false
+                )
+            }
+
+            val result = if (courseId == null) {
+                repository.createCourse(request)
+            } else {
+                repository.updateCourse(courseId, request)
+            }
+
+            result
                 .onSuccess { res ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        successMessage = res.message
-                    )
+                    val fallbackMsg = if (courseId == null) {
+                        "Mata kuliah berhasil ditambahkan."
+                    } else {
+                        "Mata kuliah berhasil diperbarui."
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            successMessage = res.message.ifBlank { fallbackMsg },
+                            actionCompleted = true
+                        )
+                    }
                     loadCourses()
-                    onSuccess()
+                    if (courseId != null) {
+                        loadCourseDetail(courseId)
+                    }
                 }
                 .onFailure { err ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        errorMessage = err.message ?: "Gagal menambahkan mata kuliah"
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = err.message ?: "Gagal menyimpan mata kuliah"
+                        )
+                    }
                 }
         }
     }
 
-    fun updateCourse(
-        courseId: Int,
-        kodeMk: String,
-        namaMk: String,
-        sks: Int,
-        semester: String,
-        ruang: String?,
-        jadwalHariJam: String?,
-        onSuccess: () -> Unit = {}
-    ) {
-        if (kodeMk.isBlank() || namaMk.isBlank() || semester.isBlank()) {
-            uiState = uiState.copy(errorMessage = "Kode MK, Nama MK, dan Semester wajib diisi")
-            return
-        }
-
+    fun deleteCourse(courseId: Int) {
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null, successMessage = null)
-            val request = CourseRequest(
-                kodeMk = kodeMk.trim(),
-                namaMk = namaMk.trim(),
-                sks = sks,
-                semester = semester.trim(),
-                ruang = ruang?.trim()?.takeIf { it.isNotBlank() },
-                jadwalHariJam = jadwalHariJam?.trim()?.takeIf { it.isNotBlank() }
-            )
-            repository.updateCourse(courseId, request)
-                .onSuccess { res ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        successMessage = res.message
-                    )
-                    loadCourses()
-                    loadCourseDetail(courseId)
-                    onSuccess()
-                }
-                .onFailure { err ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        errorMessage = err.message ?: "Gagal memperbarui mata kuliah"
-                    )
-                }
-        }
-    }
-
-    fun deleteCourse(courseId: Int, onSuccess: () -> Unit = {}) {
-        viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null, successMessage = null)
+            _uiState.update {
+                it.copy(
+                    isSubmitting = true,
+                    errorMessage = null,
+                    successMessage = null,
+                    actionCompleted = false
+                )
+            }
             repository.deleteCourse(courseId)
                 .onSuccess { res ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        successMessage = res.message
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            selectedCourse = null,
+                            successMessage = res.message.ifBlank { "Mata kuliah berhasil dihapus." },
+                            actionCompleted = true
+                        )
+                    }
                     loadCourses()
-                    onSuccess()
                 }
                 .onFailure { err ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        errorMessage = err.message ?: "Gagal menghapus mata kuliah"
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = err.message ?: "Gagal menghapus mata kuliah"
+                        )
+                    }
                 }
         }
     }
 
     fun enrollStudent(courseId: Int, identifier: String) {
-        if (identifier.isBlank()) {
-            uiState = uiState.copy(errorMessage = "NIM atau email mahasiswa wajib diisi")
+        val cleanIdentifier = identifier.trim()
+        if (cleanIdentifier.isBlank()) {
+            _uiState.update {
+                it.copy(errorMessage = "NIM atau email mahasiswa wajib diisi.")
+            }
             return
         }
 
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null, successMessage = null)
-            repository.enrollStudent(courseId, identifier.trim())
+            _uiState.update {
+                it.copy(isSubmitting = true, errorMessage = null, successMessage = null)
+            }
+            repository.enrollStudent(courseId, cleanIdentifier)
                 .onSuccess { res ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        successMessage = res.message
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            successMessage = res.message.ifBlank { "Mahasiswa berhasil ditambahkan ke kelas." }
+                        )
+                    }
                     loadCourseDetail(courseId)
                     loadCourses()
                 }
                 .onFailure { err ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        errorMessage = err.message ?: "Gagal mendaftarkan mahasiswa"
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = err.message ?: "Gagal mendaftarkan mahasiswa"
+                        )
+                    }
                 }
         }
     }
 
     fun removeEnrollment(courseId: Int, mahasiswaId: Int) {
         viewModelScope.launch {
-            uiState = uiState.copy(isLoading = true, errorMessage = null, successMessage = null)
+            _uiState.update {
+                it.copy(isSubmitting = true, errorMessage = null, successMessage = null)
+            }
             repository.removeEnrollment(courseId, mahasiswaId)
                 .onSuccess { res ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        successMessage = res.message
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            successMessage = res.message.ifBlank { "Mahasiswa berhasil dihapus dari kelas." }
+                        )
+                    }
                     loadCourseDetail(courseId)
                     loadCourses()
                 }
                 .onFailure { err ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        errorMessage = err.message ?: "Gagal mengeluarkan mahasiswa dari kelas"
-                    )
+                    _uiState.update {
+                        it.copy(
+                            isSubmitting = false,
+                            errorMessage = err.message ?: "Gagal menghapus peserta kelas"
+                        )
+                    }
                 }
+        }
+    }
+
+    fun clearMessages() {
+        _uiState.update {
+            it.copy(errorMessage = null, successMessage = null, actionCompleted = false)
         }
     }
 }
