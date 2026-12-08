@@ -153,8 +153,11 @@ class HadirKuRepository(
         safeApiCall({ apiService.deleteStudent(id) }) { it }
 
     // ==================== MATA KULIAH & ENROLLMENT ====================
-    suspend fun getCourses(): Result<List<CourseDto>> =
-        safeApiCall({ apiService.getCourses() }) { it.data }
+    suspend fun getCourses(
+        search: String? = null,
+        semester: String? = null
+    ): Result<List<CourseDto>> =
+        safeApiCall({ apiService.getCourses(search = search, semester = semester) }) { it.data }
 
     suspend fun getCourseDetail(courseId: Int): Result<CourseDto> =
         safeApiCall({ apiService.getCourseDetail(courseId) }) { it.data }
