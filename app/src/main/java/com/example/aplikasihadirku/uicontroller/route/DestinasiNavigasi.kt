@@ -5,14 +5,9 @@ interface DestinasiNavigasi {
     val titleRes: String
 }
 
-object DestinasiSplash : DestinasiNavigasi {
-    override val route = "splash"
-    override val titleRes = "HadirKu"
-}
-
 object DestinasiLogin : DestinasiNavigasi {
     override val route = "login"
-    override val titleRes = "Masuk"
+    override val titleRes = "Masuk HadirKu"
 }
 
 object DestinasiRegister : DestinasiNavigasi {
@@ -22,7 +17,7 @@ object DestinasiRegister : DestinasiNavigasi {
 
 object DestinasiHome : DestinasiNavigasi {
     override val route = "home"
-    override val titleRes = "Beranda"
+    override val titleRes = "Beranda HadirKu"
 }
 
 object DestinasiProfile : DestinasiNavigasi {
@@ -32,7 +27,12 @@ object DestinasiProfile : DestinasiNavigasi {
 
 object DestinasiStudents : DestinasiNavigasi {
     override val route = "students"
-    override val titleRes = "Data Mahasiswa"
+    override val titleRes = "Kelola Mahasiswa"
+}
+
+object DestinasiCourses : DestinasiNavigasi {
+    override val route = "courses"
+    override val titleRes = "Mata Kuliah"
 }
 
 object DestinasiCourseForm : DestinasiNavigasi {
@@ -40,32 +40,37 @@ object DestinasiCourseForm : DestinasiNavigasi {
     override val titleRes = "Tambah Mata Kuliah"
 }
 
+object DestinasiCourseCreate : DestinasiNavigasi {
+    override val route = "course_create"
+    override val titleRes = "Tambah Mata Kuliah"
+}
+
 object DestinasiCourseEdit : DestinasiNavigasi {
     override val route = "course_edit"
+    override val titleRes = "Ubah Mata Kuliah"
     const val courseIdArg = "courseId"
     val routeWithArgs = "$route/{$courseIdArg}"
-    override val titleRes = "Ubah Mata Kuliah"
 }
 
 object DestinasiCourseDetail : DestinasiNavigasi {
     override val route = "course_detail"
+    override val titleRes = "Detail Mata Kuliah"
     const val courseIdArg = "courseId"
     val routeWithArgs = "$route/{$courseIdArg}"
-    override val titleRes = "Detail Mata Kuliah"
 }
 
 object DestinasiSessionDetail : DestinasiNavigasi {
     override val route = "session_detail"
+    override val titleRes = "Detail Presensi Sesi"
     const val courseIdArg = "courseId"
     const val sessionIdArg = "sessionId"
     val routeWithArgs = "$route/{$courseIdArg}/{$sessionIdArg}"
-    override val titleRes = "Detail Presensi Sesi"
 }
 
 object DestinasiAssignmentDetail : DestinasiNavigasi {
     override val route = "assignment_detail"
+    override val titleRes = "Detail Tugas"
     const val courseIdArg = "courseId"
     const val assignmentIdArg = "assignmentId"
     val routeWithArgs = "$route/{$courseIdArg}/{$assignmentIdArg}"
-    override val titleRes = "Detail Tugas"
 }
