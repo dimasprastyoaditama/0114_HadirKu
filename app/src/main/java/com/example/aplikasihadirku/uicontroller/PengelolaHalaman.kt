@@ -1,155 +1,227 @@
 package com.example.aplikasihadirku.uicontroller
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.example.aplikasihadirku.view.HadirKuTopBar
+import androidx.navigation.navArgument
+import com.example.aplikasihadirku.local.TokenManager
+import com.example.aplikasihadirku.uicontroller.route.DestinasiAssignmentDetail
+import com.example.aplikasihadirku.uicontroller.route.DestinasiCourseCreate
+import com.example.aplikasihadirku.uicontroller.route.DestinasiCourseDetail
+import com.example.aplikasihadirku.uicontroller.route.DestinasiCourseEdit
+import com.example.aplikasihadirku.uicontroller.route.DestinasiCourseForm
+import com.example.aplikasihadirku.uicontroller.route.DestinasiCourses
+import com.example.aplikasihadirku.uicontroller.route.DestinasiHome
+import com.example.aplikasihadirku.uicontroller.route.DestinasiLogin
+import com.example.aplikasihadirku.uicontroller.route.DestinasiProfile
+import com.example.aplikasihadirku.uicontroller.route.DestinasiRegister
+import com.example.aplikasihadirku.uicontroller.route.DestinasiSessionDetail
+import com.example.aplikasihadirku.uicontroller.route.DestinasiStudents
+import com.example.aplikasihadirku.view.AssignmentDetailScreen
+import com.example.aplikasihadirku.view.CourseDetailScreen
+import com.example.aplikasihadirku.view.CourseFormScreen
+import com.example.aplikasihadirku.view.CoursesScreen
+import com.example.aplikasihadirku.view.HomeScreen
 import com.example.aplikasihadirku.view.LoginScreen
 import com.example.aplikasihadirku.view.ProfileScreen
 import com.example.aplikasihadirku.view.RegisterScreen
+import com.example.aplikasihadirku.view.SessionDetailScreen
 import com.example.aplikasihadirku.view.StudentsScreen
-import com.example.aplikasihadirku.viewmodel.AuthViewModel
-import com.example.aplikasihadirku.viewmodel.PenyediaViewModel
 
 @Composable
 fun PengelolaHalaman(
     modifier: Modifier = Modifier,
-    navController: NavHostController = rememberNavController(),
-    authViewModel: AuthViewModel = viewModel(factory = PenyediaViewModel.Factory)
+    navController: NavHostController = rememberNavController()
 ) {
-    val session by authViewModel.sessionState.collectAsState()
-    val startDestination = if (session.isLoggedIn) "home" else "login"
+    val context = LocalContext.current
+    val tokenManager = remember { TokenManager(context.applicationContext) }
+    val session by tokenManager.sessionFlow.collectAsState(initial = null)
+
+    LaunchedEffect(session?.accessToken) {
+        val currentRoute = navController.currentBackStackEntry?.destination?.route
+        if (session != null && session!!.accessToken.isBlank()) {
+            if (currentRoute != null &&
+                currentRoute != DestinasiLogin.route &&
+                currentRoute != DestinasiRegister.route
+            ) {
+                navController.navigate(DestinasiLogin.route) {
+                    popUpTo(0) { inclusive = true }
+                }
+            }
+        }
+    }
 
     NavHost(
         navController = navController,
-        startDestination = startDestination,
+        startDestination = DestinasiLogin.route,
         modifier = modifier
     ) {
-        composable(route = "login") {
+        composable(route = DestinasiLogin.route) {
             LoginScreen(
                 onLoginSuccess = {
-                    navController.navigate("home") {
-                        popUpTo("login") { inclusive = true }
+                    navController.navigate(DestinasiHome.route) {
+                        popUpTo(DestinasiLogin.route) { inclusive = true }
                     }
                 },
                 onNavigateToRegister = {
-                    navController.navigate("register")
-                },
-                viewModel = authViewModel
+                    navController.navigate(DestinasiRegister.route)
+                }
             )
         }
 
-        composable(route = "register") {
+        composable(route = DestinasiRegister.route) {
             RegisterScreen(
                 onRegisterSuccess = {
-                    navController.navigate("home") {
-                        popUpTo("login") { inclusive = true }
+                    navController.navigate(DestinasiHome.route) {
+                        popUpTo(DestinasiLogin.route) { inclusive = true }
                     }
                 },
                 onNavigateBack = {
                     navController.popBackStack()
+                }
+            )
+        }
+
+        composable(route = DestinasiHome.route) {
+            HomeScreen(
+                namaUser = session?.namaLengkap ?: "Pengguna",
+                role = session?.role ?: "MAHASISWA",
+                onNavigateToCourses = {
+                    navController.navigate(DestinasiCourses.route)
                 },
-                viewModel = authViewModel
+                onNavigateToProfile = {
+                    navController.navigate(DestinasiProfile.route)
+                },
+                onNavigateToStudents = {
+                    navController.navigate(DestinasiStudents.route)
+                }
             )
         }
 
-        composable(route = "home") {
-            DashboardSementaraScreen(
-                namaUser = session.namaLengkap,
-                role = session.role,
-                onNavigateToProfile = { navController.navigate("profile") },
-                onNavigateToStudents = { navController.navigate("students") }
-            )
-        }
-
-        composable(route = "profile") {
+        composable(route = DestinasiProfile.route) {
             ProfileScreen(
                 onNavigateBack = { navController.popBackStack() },
                 onLoggedOut = {
-                    navController.navigate("login") {
+                    navController.navigate(DestinasiLogin.route) {
                         popUpTo(0) { inclusive = true }
                     }
-                },
-                viewModel = authViewModel
+                }
             )
         }
 
-        composable(route = "students") {
+        composable(route = DestinasiStudents.route) {
             StudentsScreen(
                 onNavigateBack = { navController.popBackStack() }
             )
         }
-    }
-}
 
-@Composable
-private fun DashboardSementaraScreen(
-    namaUser: String,
-    role: String,
-    onNavigateToProfile: () -> Unit,
-    onNavigateToStudents: () -> Unit
-) {
-    Scaffold(
-        topBar = {
-            HadirKuTopBar(
-                title = "Beranda HadirKu",
-                canNavigateBack = false
+        composable(route = DestinasiCourses.route) {
+            CoursesScreen(
+                role = session?.role ?: "MAHASISWA",
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToCourseForm = {
+                    navController.navigate(DestinasiCourseForm.route)
+                },
+                onNavigateToCourseDetail = { courseId ->
+                    navController.navigate("${DestinasiCourseDetail.route}/$courseId")
+                }
             )
         }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = "Halo, ${namaUser.ifBlank { "Pengguna" }}",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = "Peran aktif: ${role.ifBlank { "-" }}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
 
-            Button(
-                onClick = onNavigateToProfile,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Profil Saya")
-            }
+        composable(route = DestinasiCourseForm.route) {
+            CourseFormScreen(
+                courseId = null,
+                onNavigateBack = { navController.popBackStack() },
+                onSavedSuccess = { navController.popBackStack() }
+            )
+        }
 
-            if (role == "DOSEN") {
-                OutlinedButton(
-                    onClick = onNavigateToStudents,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Kelola Data Mahasiswa")
+        composable(route = DestinasiCourseCreate.route) {
+            CourseFormScreen(
+                courseId = null,
+                onNavigateBack = { navController.popBackStack() },
+                onSavedSuccess = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = DestinasiCourseEdit.routeWithArgs,
+            arguments = listOf(
+                navArgument(DestinasiCourseEdit.courseIdArg) { type = NavType.IntType }
+            )
+        ) { backStackEntry ->
+            val courseId = backStackEntry.arguments?.getInt(DestinasiCourseEdit.courseIdArg) ?: 0
+            CourseFormScreen(
+                courseId = courseId,
+                onNavigateBack = { navController.popBackStack() },
+                onSavedSuccess = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = DestinasiCourseDetail.routeWithArgs,
+            arguments = listOf(
+                navArgument(DestinasiCourseDetail.courseIdArg) { type = NavType.IntType }
+            )
+        ) { backStackEntry ->
+            val courseId = backStackEntry.arguments?.getInt(DestinasiCourseDetail.courseIdArg) ?: 0
+            CourseDetailScreen(
+                courseId = courseId,
+                role = session?.role ?: "MAHASISWA",
+                onNavigateBack = { navController.popBackStack() },
+                onNavigateToEdit = { id ->
+                    navController.navigate("${DestinasiCourseEdit.route}/$id")
+                },
+                onNavigateToSessionDetail = { cId, sId ->
+                    navController.navigate("${DestinasiSessionDetail.route}/$cId/$sId")
+                },
+                onNavigateToAssignmentDetail = { cId, aId ->
+                    navController.navigate("${DestinasiAssignmentDetail.route}/$cId/$aId")
                 }
-            }
+            )
+        }
+
+        composable(
+            route = DestinasiSessionDetail.routeWithArgs,
+            arguments = listOf(
+                navArgument(DestinasiSessionDetail.courseIdArg) { type = NavType.IntType },
+                navArgument(DestinasiSessionDetail.sessionIdArg) { type = NavType.IntType }
+            )
+        ) { backStackEntry ->
+            val courseId = backStackEntry.arguments?.getInt(DestinasiSessionDetail.courseIdArg) ?: 0
+            val sessionId = backStackEntry.arguments?.getInt(DestinasiSessionDetail.sessionIdArg) ?: 0
+            SessionDetailScreen(
+                courseId = courseId,
+                sessionId = sessionId,
+                role = session?.role ?: "MAHASISWA",
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = DestinasiAssignmentDetail.routeWithArgs,
+            arguments = listOf(
+                navArgument(DestinasiAssignmentDetail.courseIdArg) { type = NavType.IntType },
+                navArgument(DestinasiAssignmentDetail.assignmentIdArg) { type = NavType.IntType }
+            )
+        ) { backStackEntry ->
+            val courseId = backStackEntry.arguments?.getInt(DestinasiAssignmentDetail.courseIdArg) ?: 0
+            val assignmentId = backStackEntry.arguments?.getInt(DestinasiAssignmentDetail.assignmentIdArg) ?: 0
+            AssignmentDetailScreen(
+                courseId = courseId,
+                assignmentId = assignmentId,
+                role = session?.role ?: "MAHASISWA",
+                onNavigateBack = { navController.popBackStack() }
+            )
         }
     }
 }
