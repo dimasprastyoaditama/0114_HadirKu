@@ -196,6 +196,7 @@ class SessionViewModel(
                         successMessage = res.message
                     )
                     loadSessions(courseId)
+                    loadSessionAttendances(sessionId)
                 }
                 .onFailure { err ->
                     uiState = uiState.copy(
@@ -210,14 +211,14 @@ class SessionViewModel(
         sessionId: Int,
         mahasiswaId: Int,
         status: String,
-        keterangan: String? = null
+        catatan: String? = null
     ) {
         viewModelScope.launch {
             uiState = uiState.copy(isLoading = true, errorMessage = null, successMessage = null)
             val request = ManualAttendanceRequest(
                 mahasiswaId = mahasiswaId,
                 status = status,
-                keterangan = keterangan?.trim()?.takeIf { it.isNotBlank() }
+                catatan = catatan?.trim()?.takeIf { it.isNotBlank() }
             )
             repository.updateManualAttendance(sessionId, request)
                 .onSuccess { res ->
