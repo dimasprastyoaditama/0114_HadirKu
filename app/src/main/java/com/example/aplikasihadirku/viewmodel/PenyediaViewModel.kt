@@ -33,6 +33,11 @@ object PenyediaViewModel {
                 repository = aplikasiHadirKu().container.hadirKuRepository
             )
         }
+        initializer {
+            ReportViewModel(
+                application = aplikasiHadirKu()
+            )
+        }
     }
 }
 
