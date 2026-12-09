@@ -104,10 +104,10 @@ interface HadirKuApiService {
     ): Response<BasicResponse>
 
     // ==================== SESI PERTEMUAN & PRESENSI (REQ-7, REQ-8, REQ-9) ====================
-    @GET("api/courses/{courseId}/sessions")
+    @GET("api/sessions/course/{courseId}")
     suspend fun getSessions(@Path("courseId") courseId: Int): Response<SessionListResponse>
 
-    @POST("api/courses/{courseId}/sessions")
+    @POST("api/sessions/course/{courseId}")
     suspend fun createSession(
         @Path("courseId") courseId: Int,
         @Body request: SessionRequest
@@ -122,25 +122,25 @@ interface HadirKuApiService {
     @DELETE("api/sessions/{id}")
     suspend fun deleteSession(@Path("id") sessionId: Int): Response<BasicResponse>
 
-    @GET("api/sessions/{id}/attendances")
+    @GET("api/attendances/session/{id}")
     suspend fun getSessionAttendances(
         @Path("id") sessionId: Int
     ): Response<SessionAttendanceResponse>
 
-    @POST("api/sessions/{id}/checkin")
+    @POST("api/attendances/session/{id}/checkin")
     suspend fun checkInSelf(@Path("id") sessionId: Int): Response<BasicResponse>
 
-    @PUT("api/sessions/{id}/attendances")
+    @POST("api/attendances/session/{id}/manual")
     suspend fun updateManualAttendance(
         @Path("id") sessionId: Int,
         @Body request: ManualAttendanceRequest
     ): Response<BasicResponse>
 
-    @GET("api/courses/{courseId}/recap")
+    @GET("api/recaps/course/{courseId}")
     suspend fun getCourseRecap(@Path("courseId") courseId: Int): Response<CourseRecapResponse>
 
     // ==================== TUGAS & PENGUMPULAN (REQ-10, REQ-11) ====================
-    @GET("api/courses/{courseId}/assignments")
+    @GET("api/assignments/course/{courseId}")
     suspend fun getAssignments(@Path("courseId") courseId: Int): Response<AssignmentListResponse>
 
     @GET("api/assignments/{id}")
@@ -148,7 +148,7 @@ interface HadirKuApiService {
         @Path("id") assignmentId: Int
     ): Response<AssignmentDetailResponse>
 
-    @POST("api/courses/{courseId}/assignments")
+    @POST("api/assignments/course/{courseId}")
     suspend fun createAssignment(
         @Path("courseId") courseId: Int,
         @Body request: AssignmentRequest
