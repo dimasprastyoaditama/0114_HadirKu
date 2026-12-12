@@ -9,6 +9,7 @@ import com.example.aplikasihadirku.local.UserSession
 import com.example.aplikasihadirku.model.RegisterRequest
 import com.example.aplikasihadirku.model.UpdateProfileRequest
 import com.example.aplikasihadirku.repositori.HadirKuRepository
+import com.example.aplikasihadirku.view.FormValidation
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -43,8 +44,13 @@ class AuthViewModel(
     }
 
     fun login(email: String, password: String) {
-        if (email.isBlank() || password.isBlank()) {
-            uiState = uiState.copy(errorMessage = "Email dan password wajib diisi")
+        val emailError = FormValidation.validateAcademicEmail(email)
+        if (emailError != null) {
+            uiState = uiState.copy(errorMessage = emailError)
+            return
+        }
+        if (password.isBlank()) {
+            uiState = uiState.copy(errorMessage = "Kata sandi wajib diisi.")
             return
         }
 
@@ -75,12 +81,14 @@ class AuthViewModel(
         role: String,
         password: String
     ) {
-        if (namaLengkap.isBlank() || email.isBlank() || nimNidn.isBlank() || prodi.isBlank() || password.isBlank()) {
-            uiState = uiState.copy(errorMessage = "Semua kolom registrasi wajib diisi")
-            return
-        }
-        if (password.length < 6) {
-            uiState = uiState.copy(errorMessage = "Password minimal 6 karakter")
+        val idLabel = if (role.equals("DOSEN", ignoreCase = true)) "NIDN" else "NIM"
+        val validationError = FormValidation.validatePersonName(namaLengkap)
+            ?: FormValidation.validateNimNidn(nimNidn, idLabel)
+            ?: FormValidation.validateRequired(prodi, "Program studi")
+            ?: FormValidation.validateAcademicEmail(email)
+            ?: FormValidation.validatePassword(password, required = true)
+        if (validationError != null) {
+            uiState = uiState.copy(errorMessage = validationError)
             return
         }
 
@@ -96,11 +104,26 @@ class AuthViewModel(
             )
             repository.register(request)
                 .onSuccess { res ->
-                    uiState = uiState.copy(
-                        isLoading = false,
-                        successMessage = res.message ?: "Registrasi berhasil",
-                        isAuthSuccess = true
-                    )
+                    val sessionResult = if (res.accessToken.isNullOrBlank() || res.refreshToken.isNullOrBlank()) {
+                        repository.login(request.email, request.password)
+                    } else {
+                        Result.success(res)
+                    }
+                    sessionResult
+                        .onSuccess { authRes ->
+                            repository.getProfile()
+                            uiState = uiState.copy(
+                                isLoading = false,
+                                successMessage = authRes.message ?: res.message ?: "Registrasi berhasil",
+                                isAuthSuccess = true
+                            )
+                        }
+                        .onFailure { loginErr ->
+                            uiState = uiState.copy(
+                                isLoading = false,
+                                errorMessage = loginErr.message ?: "Registrasi berhasil, silakan masuk melalui halaman login."
+                            )
+                        }
                 }
                 .onFailure { err ->
                     uiState = uiState.copy(
@@ -133,12 +156,12 @@ class AuthViewModel(
         prodi: String,
         newPassword: String?
     ) {
-        if (namaLengkap.isBlank() || nimNidn.isBlank() || prodi.isBlank()) {
-            uiState = uiState.copy(errorMessage = "Nama lengkap, NIM/NIDN, dan prodi wajib diisi")
-            return
-        }
-        if (!newPassword.isNullOrBlank() && newPassword.length < 6) {
-            uiState = uiState.copy(errorMessage = "Password baru minimal 6 karakter")
+        val validationError = FormValidation.validatePersonName(namaLengkap)
+            ?: FormValidation.validateNimNidn(nimNidn, "NIM/NIDN")
+            ?: FormValidation.validateRequired(prodi, "Program studi")
+            ?: FormValidation.validatePassword(newPassword.orEmpty(), required = false)
+        if (validationError != null) {
+            uiState = uiState.copy(errorMessage = validationError)
             return
         }
 
