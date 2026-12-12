@@ -6,17 +6,21 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GroupOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,11 +38,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aplikasihadirku.model.AssignmentDto
 import com.example.aplikasihadirku.model.AssignmentSubmissionDto
@@ -59,8 +65,12 @@ fun AssignmentDetailScreen(
 
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showEditDialog by remember { mutableStateOf(false) }
-    var linkInput by remember { mutableStateOf("") }
-    var catatanInput by remember { mutableStateOf("") }
+    var linkInput by remember(assignmentId) { mutableStateOf("") }
+    var catatanInput by remember(assignmentId) { mutableStateOf("") }
+    var linkTouched by remember(assignmentId) { mutableStateOf(false) }
+
+    val rawLinkError = FormValidation.validateSubmissionLink(linkInput)
+    val linkError = if (linkTouched || linkInput.isNotEmpty()) rawLinkError else null
 
     LaunchedEffect(assignmentId) {
         viewModel.clearMessages()
@@ -89,11 +99,12 @@ fun AssignmentDetailScreen(
 
     if (showDeleteDialog) {
         AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
+            onDismissRequest = { if (!uiState.isLoading) showDeleteDialog = false },
             title = { Text("Hapus Tugas") },
             text = { Text("Yakin ingin menghapus tugas ini beserta seluruh pengumpulan mahasiswa?") },
             confirmButton = {
                 TextButton(
+                    enabled = !uiState.isLoading,
                     onClick = {
                         showDeleteDialog = false
                         viewModel.deleteAssignment(courseId, assignmentId) {
@@ -105,7 +116,10 @@ fun AssignmentDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(
+                    enabled = !uiState.isLoading,
+                    onClick = { showDeleteDialog = false }
+                ) {
                     Text("Batal")
                 }
             }
@@ -116,16 +130,21 @@ fun AssignmentDetailScreen(
         AssignmentFormDialog(
             title = "Ubah Tugas",
             initialAssignment = assignment,
-            onDismiss = { showEditDialog = false },
-            onConfirm = { judul, instruksi, waktuBuka, deadlineAt ->
+            isSubmitting = uiState.isLoading,
+            errorMessage = uiState.errorMessage,
+            onDismiss = {
+                viewModel.clearMessages()
                 showEditDialog = false
+            },
+            onConfirm = { judul, instruksi, waktuBuka, deadlineAt ->
                 viewModel.updateAssignment(
                     courseId = courseId,
                     assignmentId = assignmentId,
                     judul = judul,
                     instruksi = instruksi,
                     waktuBuka = waktuBuka,
-                    deadlineAt = deadlineAt
+                    deadlineAt = deadlineAt,
+                    onSuccess = { showEditDialog = false }
                 )
             }
         )
@@ -139,7 +158,10 @@ fun AssignmentDetailScreen(
                 onNavigateUp = onNavigateBack,
                 actions = {
                     if (role == "DOSEN" && assignment != null) {
-                        IconButton(onClick = { showEditDialog = true }) {
+                        IconButton(onClick = {
+                            viewModel.clearMessages()
+                            showEditDialog = true
+                        }) {
                             Icon(imageVector = Icons.Default.Edit, contentDescription = "Ubah Tugas")
                         }
                         IconButton(onClick = { showDeleteDialog = true }) {
@@ -165,8 +187,10 @@ fun AssignmentDetailScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                uiState.errorMessage?.let { msg ->
-                    item { StatusBanner(message = msg, isError = true) }
+                if (!showEditDialog) {
+                    uiState.errorMessage?.let { msg ->
+                        item { StatusBanner(message = msg, isError = true) }
+                    }
                 }
                 uiState.successMessage?.let { msg ->
                     item { StatusBanner(message = msg, isError = false) }
@@ -189,35 +213,62 @@ fun AssignmentDetailScreen(
                                         .padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Text(
-                                        text = "Pengumpulan Tugas",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Pengumpulan Tugas",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        SubmissionStatusBadge(
+                                            isSubmitted = assignment.mySubmission != null,
+                                            isPastDeadline = assignment.isPastDeadline
+                                        )
+                                    }
 
                                     assignment.mySubmission?.let { sub ->
                                         Text(
-                                            text = "Status: Sudah dikumpulkan (${sub.submittedAt ?: "-"})",
+                                            text = "Dikumpulkan pada: ${sub.submittedAt?.replace("T", " ")?.take(19) ?: "-"}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.Medium
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
 
                                     OutlinedTextField(
                                         value = linkInput,
-                                        onValueChange = { linkInput = it },
+                                        onValueChange = {
+                                            linkInput = it
+                                            linkTouched = true
+                                            if (uiState.errorMessage != null) viewModel.clearMessages()
+                                        },
                                         modifier = Modifier.fillMaxWidth(),
                                         singleLine = true,
-                                        enabled = !assignment.isPastDeadline,
-                                        label = { Text("Tautan Google Drive / GitHub / Berkas") }
+                                        enabled = !assignment.isPastDeadline && !uiState.isLoading,
+                                        isError = !assignment.isPastDeadline && linkError != null,
+                                        supportingText = if (!assignment.isPastDeadline) {
+                                            {
+                                                FieldSupportingText(
+                                                    errorText = linkError,
+                                                    helperText = "Wajib diawali http:// atau https://"
+                                                )
+                                            }
+                                        } else null,
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = KeyboardType.Uri,
+                                            imeAction = ImeAction.Next
+                                        ),
+                                        placeholder = { Text("https://drive.google.com/...") },
+                                        label = { Text("Tautan Google Drive / GitHub / Berkas *") }
                                     )
 
                                     OutlinedTextField(
                                         value = catatanInput,
                                         onValueChange = { catatanInput = it },
                                         modifier = Modifier.fillMaxWidth(),
-                                        enabled = !assignment.isPastDeadline,
+                                        enabled = !assignment.isPastDeadline && !uiState.isLoading,
                                         label = { Text("Catatan Mahasiswa (opsional)") }
                                     )
 
@@ -225,26 +276,41 @@ fun AssignmentDetailScreen(
                                         Text(
                                             text = "Tenggat waktu pengumpulan sudah berakhir (CLOSED).",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.error
+                                            color = MaterialTheme.colorScheme.error,
+                                            fontWeight = FontWeight.Medium
                                         )
                                     } else {
                                         Button(
                                             onClick = {
-                                                viewModel.submitAssignment(
-                                                    assignmentId = assignmentId,
-                                                    berkasAtauTautan = linkInput,
-                                                    catatanMhs = catatanInput
-                                                )
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(
-                                                if (assignment.mySubmission != null) {
-                                                    "Perbarui Pengumpulan Tugas"
-                                                } else {
-                                                    "Kumpulkan Tugas"
+                                                linkTouched = true
+                                                if (rawLinkError == null) {
+                                                    viewModel.submitAssignment(
+                                                        assignmentId = assignmentId,
+                                                        berkasAtauTautan = linkInput,
+                                                        catatanMhs = catatanInput
+                                                    )
                                                 }
-                                            )
+                                            },
+                                            enabled = rawLinkError == null && !uiState.isLoading,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                        ) {
+                                            if (uiState.isLoading) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier.size(20.dp),
+                                                    strokeWidth = 2.dp,
+                                                    color = MaterialTheme.colorScheme.onPrimary
+                                                )
+                                            } else {
+                                                Text(
+                                                    if (assignment.mySubmission != null) {
+                                                        "Perbarui Pengumpulan Tugas"
+                                                    } else {
+                                                        "Kumpulkan Tugas"
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -263,15 +329,18 @@ fun AssignmentDetailScreen(
 
                         if (submissions.isEmpty()) {
                             item {
-                                Text(
-                                    text = "Belum ada mahasiswa terdaftar pada mata kuliah ini.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                HadirKuEmptyState(
+                                    icon = Icons.Default.GroupOff,
+                                    title = "Belum Ada Peserta Kelas",
+                                    description = "Belum ada mahasiswa yang terdaftar pada mata kuliah ini."
                                 )
                             }
                         } else {
                             items(submissions, key = { it.mahasiswaId }) { sub ->
-                                StudentSubmissionCard(submission = sub)
+                                StudentSubmissionCard(
+                                    submission = sub,
+                                    isPastDeadline = assignment.isPastDeadline
+                                )
                             }
                         }
                     }
@@ -304,10 +373,7 @@ private fun AssignmentInfoCard(assignment: AssignmentDto) {
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
-                AssistChip(
-                    onClick = {},
-                    label = { Text(assignment.status, fontWeight = FontWeight.Bold) }
-                )
+                SessionOrTaskStatusBadge(status = assignment.status)
             }
             Text(
                 text = assignment.judul,
@@ -324,7 +390,7 @@ private fun AssignmentInfoCard(assignment: AssignmentDto) {
                 style = MaterialTheme.typography.bodySmall
             )
             Text(
-                text = "Tenggat (Deadline): ${assignment.deadlineAt.replace("T", " ").take(19)}",
+                text = "Tenggat Waktu: ${assignment.deadlineAt.replace("T", " ").take(19)}",
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.SemiBold
             )
@@ -333,7 +399,10 @@ private fun AssignmentInfoCard(assignment: AssignmentDto) {
 }
 
 @Composable
-private fun StudentSubmissionCard(submission: AssignmentSubmissionDto) {
+private fun StudentSubmissionCard(
+    submission: AssignmentSubmissionDto,
+    isPastDeadline: Boolean
+) {
     val isSubmitted = submission.id > 0 && submission.berkasAtauTautan.isNotBlank()
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -343,7 +412,7 @@ private fun StudentSubmissionCard(submission: AssignmentSubmissionDto) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -362,14 +431,9 @@ private fun StudentSubmissionCard(submission: AssignmentSubmissionDto) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                AssistChip(
-                    onClick = {},
-                    label = {
-                        Text(
-                            text = if (isSubmitted) "DIKUMPULKAN" else "BELUM",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+                SubmissionStatusBadge(
+                    isSubmitted = isSubmitted,
+                    isPastDeadline = isPastDeadline
                 )
             }
 

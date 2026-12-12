@@ -9,6 +9,7 @@ import com.example.aplikasihadirku.model.AssignmentDto
 import com.example.aplikasihadirku.model.AssignmentRequest
 import com.example.aplikasihadirku.model.SubmitAssignmentRequest
 import com.example.aplikasihadirku.repositori.HadirKuRepository
+import com.example.aplikasihadirku.view.FormValidation
 import kotlinx.coroutines.launch
 
 data class AssignmentUiState(
@@ -68,6 +69,18 @@ class AssignmentViewModel(
         }
     }
 
+    private fun validateAssignmentInput(
+        judul: String,
+        waktuBuka: String,
+        deadlineAt: String
+    ): String? {
+        FormValidation.validateRequired(judul, "Judul tugas")?.let { return it }
+        FormValidation.validateDateTimeYyyyMmDdHhMmSs(waktuBuka, "Waktu buka")?.let { return it }
+        FormValidation.validateDateTimeYyyyMmDdHhMmSs(deadlineAt, "Tenggat waktu")?.let { return it }
+        FormValidation.validateDateTimeRange(waktuBuka, deadlineAt)?.let { return it }
+        return null
+    }
+
     fun createAssignment(
         courseId: Int,
         judul: String,
@@ -76,8 +89,9 @@ class AssignmentViewModel(
         deadlineAt: String,
         onSuccess: () -> Unit = {}
     ) {
-        if (judul.isBlank() || waktuBuka.isBlank() || deadlineAt.isBlank()) {
-            uiState = uiState.copy(errorMessage = "Judul tugas, waktu buka, dan tenggat waktu wajib diisi")
+        val validationError = validateAssignmentInput(judul, waktuBuka, deadlineAt)
+        if (validationError != null) {
+            uiState = uiState.copy(errorMessage = validationError)
             return
         }
 
@@ -116,8 +130,9 @@ class AssignmentViewModel(
         deadlineAt: String,
         onSuccess: () -> Unit = {}
     ) {
-        if (judul.isBlank() || waktuBuka.isBlank() || deadlineAt.isBlank()) {
-            uiState = uiState.copy(errorMessage = "Judul tugas, waktu buka, dan tenggat waktu wajib diisi")
+        val validationError = validateAssignmentInput(judul, waktuBuka, deadlineAt)
+        if (validationError != null) {
+            uiState = uiState.copy(errorMessage = validationError)
             return
         }
 
@@ -175,8 +190,9 @@ class AssignmentViewModel(
         catatanMhs: String?,
         onSuccess: () -> Unit = {}
     ) {
-        if (berkasAtauTautan.isBlank()) {
-            uiState = uiState.copy(errorMessage = "Tautan atau nama berkas pengumpulan wajib diisi")
+        val linkError = FormValidation.validateSubmissionLink(berkasAtauTautan)
+        if (linkError != null) {
+            uiState = uiState.copy(errorMessage = linkError)
             return
         }
 
