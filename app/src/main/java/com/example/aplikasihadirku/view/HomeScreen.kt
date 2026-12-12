@@ -2,20 +2,33 @@ package com.example.aplikasihadirku.view
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.aplikasihadirku.viewmodel.AuthViewModel
+import com.example.aplikasihadirku.viewmodel.PenyediaViewModel
 
 @Composable
 fun HomeScreen(
@@ -24,8 +37,18 @@ fun HomeScreen(
     onNavigateToCourses: () -> Unit,
     onNavigateToProfile: () -> Unit,
     onNavigateToStudents: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: AuthViewModel = viewModel(factory = PenyediaViewModel.Factory)
 ) {
+    val session by viewModel.sessionState.collectAsState()
+    val effectiveName = session.namaLengkap.ifBlank { namaUser }.ifBlank { "Pengguna" }
+    val effectiveRole = session.role.ifBlank { role }
+
+    LaunchedEffect(session.namaLengkap, session.role, namaUser, role) {
+        if (session.namaLengkap.isBlank() || session.role.isBlank() || namaUser.isBlank() || role.isBlank()) {
+            viewModel.refreshProfile()
+        }
+    }
     Scaffold(
         topBar = {
             HadirKuTopBar(
@@ -50,7 +73,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = "Selamat Datang,",
@@ -58,14 +81,14 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = namaUser,
+                        text = effectiveName,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        text = "Peran: $role",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary
+                    StatusBadge(
+                        text = "Peran: ${formatRoleLabel(effectiveRole)}",
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             }
@@ -74,14 +97,18 @@ fun HomeScreen(
                 onClick = onNavigateToCourses,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                Icon(imageVector = Icons.AutoMirrored.Filled.MenuBook, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
                 Text("Mata Kuliah & Presensi")
             }
 
-            if (role == "DOSEN") {
+            if (effectiveRole == "DOSEN") {
                 OutlinedButton(
                     onClick = onNavigateToStudents,
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    Icon(imageVector = Icons.Default.Groups, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text("Kelola Data Mahasiswa")
                 }
             }
@@ -90,6 +117,8 @@ fun HomeScreen(
                 onClick = onNavigateToProfile,
                 modifier = Modifier.fillMaxWidth()
             ) {
+                Icon(imageVector = Icons.Default.Person, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
                 Text("Profil Saya")
             }
         }
