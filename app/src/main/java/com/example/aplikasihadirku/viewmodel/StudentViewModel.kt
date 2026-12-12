@@ -17,6 +17,7 @@ import com.example.aplikasihadirku.model.StudentRequest
 import com.example.aplikasihadirku.model.UserDto
 
 import com.example.aplikasihadirku.repositori.HadirKuRepository
+import com.example.aplikasihadirku.view.FormValidation
 
 import kotlinx.coroutines.launch
 
@@ -110,6 +111,21 @@ class StudentViewModel(
 
 
 
+    private fun validateStudentInput(
+        namaLengkap: String,
+        email: String,
+        nimNidn: String,
+        prodi: String,
+        password: String?,
+        passwordRequired: Boolean
+    ): String? {
+        return FormValidation.validatePersonName(namaLengkap)
+            ?: FormValidation.validateNimNidn(nimNidn, "NIM")
+            ?: FormValidation.validateRequired(prodi, "Program studi")
+            ?: FormValidation.validateAcademicEmail(email)
+            ?: FormValidation.validatePassword(password.orEmpty(), required = passwordRequired)
+    }
+
     fun createStudent(
 
         namaLengkap: String,
@@ -126,17 +142,18 @@ class StudentViewModel(
 
     ) {
 
-        if (namaLengkap.isBlank() || email.isBlank() || nimNidn.isBlank() || prodi.isBlank() || password.isBlank()) {
+        val validationError = validateStudentInput(
+            namaLengkap = namaLengkap,
+            email = email,
+            nimNidn = nimNidn,
+            prodi = prodi,
+            password = password,
+            passwordRequired = true
+        )
 
-            uiState = uiState.copy(errorMessage = "Semua kolom data mahasiswa wajib diisi")
+        if (validationError != null) {
 
-            return
-
-        }
-
-        if (password.length < 6) {
-
-            uiState = uiState.copy(errorMessage = "Password awal minimal 6 karakter")
+            uiState = uiState.copy(errorMessage = validationError)
 
             return
 
@@ -216,17 +233,18 @@ class StudentViewModel(
 
     ) {
 
-        if (namaLengkap.isBlank() || email.isBlank() || nimNidn.isBlank() || prodi.isBlank()) {
+        val validationError = validateStudentInput(
+            namaLengkap = namaLengkap,
+            email = email,
+            nimNidn = nimNidn,
+            prodi = prodi,
+            password = newPassword,
+            passwordRequired = false
+        )
 
-            uiState = uiState.copy(errorMessage = "Nama lengkap, email, NIM, dan prodi wajib diisi")
+        if (validationError != null) {
 
-            return
-
-        }
-
-        if (!newPassword.isNullOrBlank() && newPassword.length < 6) {
-
-            uiState = uiState.copy(errorMessage = "Password baru minimal 6 karakter")
+            uiState = uiState.copy(errorMessage = validationError)
 
             return
 
