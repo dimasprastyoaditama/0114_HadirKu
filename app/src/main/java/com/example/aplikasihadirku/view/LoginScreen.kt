@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +54,15 @@ fun LoginScreen(
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var emailTouched by rememberSaveable { mutableStateOf(false) }
+    var passwordTouched by rememberSaveable { mutableStateOf(false) }
+
+    val rawEmailError = FormValidation.validateAcademicEmail(email)
+    val rawPasswordError = FormValidation.validateRequired(password, "Kata sandi")
+
+    val emailError = if (emailTouched || email.isNotEmpty()) rawEmailError else null
+    val passwordError = if (passwordTouched) rawPasswordError else null
+    val isFormValid = rawEmailError == null && rawPasswordError == null
 
     LaunchedEffect(uiState.isAuthSuccess) {
         if (uiState.isAuthSuccess) {
@@ -104,11 +114,19 @@ fun LoginScreen(
                 value = email,
                 onValueChange = {
                     email = it
+                    emailTouched = true
                     if (uiState.errorMessage != null) viewModel.clearMessages()
                 },
-                label = { Text("Email Akademik") },
+                label = { Text("Email Akademik *") },
                 placeholder = { Text("nama@kampus.ac.id") },
                 leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                isError = emailError != null,
+                supportingText = {
+                    FieldSupportingText(
+                        errorText = emailError,
+                        helperText = "Wajib domain akademik (*.ac.id)"
+                    )
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email,
@@ -117,24 +135,29 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedTextField(
                 value = password,
                 onValueChange = {
                     password = it
+                    passwordTouched = true
                     if (uiState.errorMessage != null) viewModel.clearMessages()
                 },
-                label = { Text("Kata Sandi") },
+                label = { Text("Kata Sandi *") },
                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                 trailingIcon = {
                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
                         Icon(
                             imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                            contentDescription = if (passwordVisible) "Sembunyikan sandi" else "Tampilkan sandi"
+                            contentDescription = if (passwordVisible) "Sembunyikan kata sandi" else "Tampilkan kata sandi"
                         )
                     }
                 },
+                isError = passwordError != null,
+                supportingText = if (passwordError != null) {
+                    { FieldSupportingText(errorText = passwordError) }
+                } else null,
                 singleLine = true,
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
@@ -144,17 +167,24 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             Button(
-                onClick = { viewModel.login(email.trim(), password) },
-                enabled = email.isNotBlank() && password.isNotBlank() && !uiState.isLoading,
+                onClick = {
+                    emailTouched = true
+                    passwordTouched = true
+                    if (isFormValid) {
+                        viewModel.login(email.trim(), password)
+                    }
+                },
+                enabled = isFormValid && !uiState.isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
             ) {
                 if (uiState.isLoading) {
                     CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
                         color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = 2.dp
                     )
@@ -169,7 +199,8 @@ fun LoginScreen(
                 onClick = {
                     viewModel.clearMessages()
                     onNavigateToRegister()
-                }
+                },
+                enabled = !uiState.isLoading
             ) {
                 Text("Belum punya akun? Daftar di sini")
             }
