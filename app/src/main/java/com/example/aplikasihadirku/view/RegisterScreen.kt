@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -63,18 +65,37 @@ fun RegisterScreen(
     var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
 
+    var namaTouched by rememberSaveable { mutableStateOf(false) }
+    var nimTouched by rememberSaveable { mutableStateOf(false) }
+    var prodiTouched by rememberSaveable { mutableStateOf(false) }
+    var emailTouched by rememberSaveable { mutableStateOf(false) }
+    var passwordTouched by rememberSaveable { mutableStateOf(false) }
+
+    val idLabel = if (role == "MAHASISWA") "NIM" else "NIDN"
+    val rawNamaError = FormValidation.validatePersonName(namaLengkap)
+    val rawNimError = FormValidation.validateNimNidn(nimNidn, idLabel)
+    val rawProdiError = FormValidation.validateRequired(prodi, "Program studi")
+    val rawEmailError = FormValidation.validateAcademicEmail(email)
+    val rawPasswordError = FormValidation.validatePassword(password, required = true)
+
+    val namaError = if (namaTouched || namaLengkap.isNotEmpty()) rawNamaError else null
+    val nimError = if (nimTouched || nimNidn.isNotEmpty()) rawNimError else null
+    val prodiError = if (prodiTouched) rawProdiError else null
+    val emailError = if (emailTouched || email.isNotEmpty()) rawEmailError else null
+    val passwordError = if (passwordTouched || password.isNotEmpty()) rawPasswordError else null
+
+    val isFormValid = rawNamaError == null &&
+        rawNimError == null &&
+        rawProdiError == null &&
+        rawEmailError == null &&
+        rawPasswordError == null
+
     LaunchedEffect(uiState.isAuthSuccess) {
         if (uiState.isAuthSuccess) {
             viewModel.clearMessages()
             onRegisterSuccess()
         }
     }
-
-    val isFormValid = namaLengkap.isNotBlank() &&
-            email.isNotBlank() &&
-            nimNidn.isNotBlank() &&
-            prodi.isNotBlank() &&
-            password.length >= 6
 
     Scaffold(
         topBar = {
@@ -94,7 +115,7 @@ fun RegisterScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 24.dp, vertical = 16.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = "Buat Akun Baru",
@@ -133,12 +154,20 @@ fun RegisterScreen(
                 value = namaLengkap,
                 onValueChange = {
                     namaLengkap = it
+                    namaTouched = true
                     if (uiState.errorMessage != null) viewModel.clearMessages()
                 },
-                label = { Text("Nama Lengkap") },
+                label = { Text("Nama Lengkap *") },
                 leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                isError = namaError != null,
+                supportingText = if (namaError != null) {
+                    { FieldSupportingText(errorText = namaError) }
+                } else null,
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Words,
+                    imeAction = ImeAction.Next
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -146,10 +175,18 @@ fun RegisterScreen(
                 value = nimNidn,
                 onValueChange = {
                     nimNidn = it
+                    nimTouched = true
                     if (uiState.errorMessage != null) viewModel.clearMessages()
                 },
-                label = { Text(if (role == "MAHASISWA") "NIM" else "NIDN") },
+                label = { Text("$idLabel *") },
                 leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null) },
+                isError = nimError != null,
+                supportingText = {
+                    FieldSupportingText(
+                        errorText = nimError,
+                        helperText = "Hanya boleh berisi angka"
+                    )
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
@@ -162,11 +199,16 @@ fun RegisterScreen(
                 value = prodi,
                 onValueChange = {
                     prodi = it
+                    prodiTouched = true
                     if (uiState.errorMessage != null) viewModel.clearMessages()
                 },
-                label = { Text("Program Studi") },
+                label = { Text("Program Studi *") },
                 placeholder = { Text("Contoh: Teknologi Informasi") },
                 leadingIcon = { Icon(Icons.Default.School, contentDescription = null) },
+                isError = prodiError != null,
+                supportingText = if (prodiError != null) {
+                    { FieldSupportingText(errorText = prodiError) }
+                } else null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth()
@@ -176,11 +218,19 @@ fun RegisterScreen(
                 value = email,
                 onValueChange = {
                     email = it
+                    emailTouched = true
                     if (uiState.errorMessage != null) viewModel.clearMessages()
                 },
-                label = { Text("Email Akademik (*.ac.id)") },
+                label = { Text("Email Akademik (*.ac.id) *") },
                 placeholder = { Text("nama@kampus.ac.id") },
                 leadingIcon = { Icon(Icons.Default.Email, contentDescription = null) },
+                isError = emailError != null,
+                supportingText = {
+                    FieldSupportingText(
+                        errorText = emailError,
+                        helperText = "Wajib menggunakan domain akademik (*.ac.id)"
+                    )
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Email,
@@ -193,17 +243,25 @@ fun RegisterScreen(
                 value = password,
                 onValueChange = {
                     password = it
+                    passwordTouched = true
                     if (uiState.errorMessage != null) viewModel.clearMessages()
                 },
-                label = { Text("Kata Sandi (min. 6 karakter)") },
+                label = { Text("Kata Sandi *") },
                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                 trailingIcon = {
                     IconButton(onClick = { passwordVisible = !passwordVisible }) {
                         Icon(
                             imageVector = if (passwordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                            contentDescription = if (passwordVisible) "Sembunyikan sandi" else "Tampilkan sandi"
+                            contentDescription = if (passwordVisible) "Sembunyikan kata sandi" else "Tampilkan kata sandi"
                         )
                     }
+                },
+                isError = passwordError != null,
+                supportingText = {
+                    FieldSupportingText(
+                        errorText = passwordError,
+                        helperText = "Minimal 6 karakter"
+                    )
                 },
                 singleLine = true,
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -214,18 +272,25 @@ fun RegisterScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             Button(
                 onClick = {
-                    viewModel.register(
-                        namaLengkap = namaLengkap.trim(),
-                        email = email.trim(),
-                        nimNidn = nimNidn.trim(),
-                        prodi = prodi.trim(),
-                        role = role,
-                        password = password
-                    )
+                    namaTouched = true
+                    nimTouched = true
+                    prodiTouched = true
+                    emailTouched = true
+                    passwordTouched = true
+                    if (isFormValid) {
+                        viewModel.register(
+                            namaLengkap = namaLengkap.trim(),
+                            email = email.trim(),
+                            nimNidn = nimNidn.trim(),
+                            prodi = prodi.trim(),
+                            role = role,
+                            password = password
+                        )
+                    }
                 },
                 enabled = isFormValid && !uiState.isLoading,
                 modifier = Modifier
@@ -234,6 +299,7 @@ fun RegisterScreen(
             ) {
                 if (uiState.isLoading) {
                     CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
                         color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = 2.dp
                     )
@@ -247,6 +313,7 @@ fun RegisterScreen(
                     viewModel.clearMessages()
                     onNavigateBack()
                 },
+                enabled = !uiState.isLoading,
                 modifier = Modifier.align(Alignment.CenterHorizontally)
             ) {
                 Text("Sudah punya akun? Masuk")
