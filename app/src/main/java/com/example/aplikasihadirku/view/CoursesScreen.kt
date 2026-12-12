@@ -13,9 +13,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -33,11 +36,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aplikasihadirku.model.CourseDto
 import com.example.aplikasihadirku.viewmodel.CourseViewModel
@@ -114,7 +117,7 @@ fun CoursesScreen(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text("Cari kode, nama MK, atau ruang") },
+                label = { Text("Cari kode, nama mata kuliah, atau ruang") },
                 leadingIcon = {
                     Icon(imageVector = Icons.Default.Search, contentDescription = null)
                 },
@@ -149,18 +152,25 @@ fun CoursesScreen(
             if (uiState.isLoadingList && uiState.courses.isEmpty()) {
                 LoadingScreen()
             } else if (uiState.courses.isEmpty()) {
+                val hasFilter = uiState.searchQuery.isNotBlank() || uiState.selectedSemester.isNotBlank()
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = if (role == "DOSEN") {
-                            "Belum ada mata kuliah yang diampu."
+                    HadirKuEmptyState(
+                        icon = if (hasFilter) Icons.Default.SearchOff else Icons.AutoMirrored.Filled.MenuBook,
+                        title = if (hasFilter) {
+                            "Mata Kuliah Tidak Ditemukan"
                         } else {
-                            "Belum ada mata kuliah yang diikuti."
+                            "Belum Ada Mata Kuliah"
                         },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        description = when {
+                            hasFilter -> "Tidak ada mata kuliah yang sesuai dengan pencarian atau filter semester."
+                            role == "DOSEN" -> "Anda belum membuat mata kuliah. Tekan tombol di bawah untuk menambahkan mata kuliah baru."
+                            else -> "Anda belum terdaftar pada mata kuliah mana pun. Hubungi dosen pengampu untuk pendaftaran kelas."
+                        },
+                        actionLabel = if (!hasFilter && role == "DOSEN") "Tambah Mata Kuliah" else null,
+                        onActionClick = if (!hasFilter && role == "DOSEN") onNavigateToCourseForm else null
                     )
                 }
             } else {
@@ -209,10 +219,10 @@ private fun CourseItemCard(
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(
+                StatusBadge(
                     text = course.semester,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
 

@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.aplikasihadirku.model.CourseDto
 import com.example.aplikasihadirku.model.CourseRequest
 import com.example.aplikasihadirku.repositori.HadirKuRepository
+import com.example.aplikasihadirku.view.FormValidation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -114,9 +115,9 @@ class CourseViewModel(
             return
         }
 
-        if (sks <= 0) {
+        if (sks !in 1..6) {
             _uiState.update {
-                it.copy(errorMessage = "Jumlah SKS harus lebih dari 0.")
+                it.copy(errorMessage = "Jumlah SKS harus berupa angka antara 1 sampai 6.")
             }
             return
         }
@@ -211,9 +212,10 @@ class CourseViewModel(
 
     fun enrollStudent(courseId: Int, identifier: String) {
         val cleanIdentifier = identifier.trim()
-        if (cleanIdentifier.isBlank()) {
+        val identifierError = FormValidation.validateEnrollIdentifier(cleanIdentifier)
+        if (identifierError != null) {
             _uiState.update {
-                it.copy(errorMessage = "NIM atau email mahasiswa wajib diisi.")
+                it.copy(errorMessage = identifierError)
             }
             return
         }
