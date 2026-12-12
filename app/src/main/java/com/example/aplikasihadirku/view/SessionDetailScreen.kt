@@ -7,16 +7,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GroupOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -36,11 +38,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aplikasihadirku.model.AttendanceItemDto
 import com.example.aplikasihadirku.model.ClassSessionDto
@@ -84,11 +86,12 @@ fun SessionDetailScreen(
 
     if (showDeleteDialog) {
         AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
+            onDismissRequest = { if (!uiState.isLoading) showDeleteDialog = false },
             title = { Text("Hapus Sesi Pertemuan") },
             text = { Text("Yakin ingin menghapus sesi pertemuan ini beserta seluruh catatan kehadirannya?") },
             confirmButton = {
                 TextButton(
+                    enabled = !uiState.isLoading,
                     onClick = {
                         showDeleteDialog = false
                         viewModel.deleteSession(courseId, sessionId) {
@@ -100,7 +103,10 @@ fun SessionDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(
+                    enabled = !uiState.isLoading,
+                    onClick = { showDeleteDialog = false }
+                ) {
                     Text("Batal")
                 }
             }
@@ -113,9 +119,13 @@ fun SessionDetailScreen(
             title = "Ubah Sesi Pertemuan",
             initialSession = activeSession,
             defaultPertemuanKe = activeSession.pertemuanKe,
-            onDismiss = { showEditSessionDialog = false },
-            onConfirm = { pertemuanKe, topik, tanggal, jamBuka, jamTutup, modePresensi, status ->
+            isSubmitting = uiState.isLoading,
+            errorMessage = uiState.errorMessage,
+            onDismiss = {
+                viewModel.clearMessages()
                 showEditSessionDialog = false
+            },
+            onConfirm = { pertemuanKe, topik, tanggal, jamBuka, jamTutup, modePresensi, status ->
                 viewModel.updateSession(
                     courseId = courseId,
                     sessionId = sessionId,
@@ -125,7 +135,8 @@ fun SessionDetailScreen(
                     jamBuka = jamBuka,
                     jamTutup = jamTutup,
                     modePresensi = modePresensi,
-                    status = status
+                    status = status,
+                    onSuccess = { showEditSessionDialog = false }
                 )
             }
         )
@@ -134,7 +145,8 @@ fun SessionDetailScreen(
     selectedAttendanceTarget?.let { item ->
         ManualAttendanceDialog(
             item = item,
-            onDismiss = { selectedAttendanceTarget = null },
+            isSubmitting = uiState.isLoading,
+            onDismiss = { if (!uiState.isLoading) selectedAttendanceTarget = null },
             onSave = { status, catatan ->
                 selectedAttendanceTarget = null
                 viewModel.updateManualAttendance(
@@ -155,7 +167,10 @@ fun SessionDetailScreen(
                 onNavigateUp = onNavigateBack,
                 actions = {
                     if (role == "DOSEN" && activeSession != null) {
-                        IconButton(onClick = { showEditSessionDialog = true }) {
+                        IconButton(onClick = {
+                            viewModel.clearMessages()
+                            showEditSessionDialog = true
+                        }) {
                             Icon(imageVector = Icons.Default.Edit, contentDescription = "Ubah Sesi")
                         }
                         IconButton(onClick = { showDeleteDialog = true }) {
@@ -181,8 +196,10 @@ fun SessionDetailScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                uiState.errorMessage?.let { msg ->
-                    item { StatusBanner(message = msg, isError = true) }
+                if (!showEditSessionDialog) {
+                    uiState.errorMessage?.let { msg ->
+                        item { StatusBanner(message = msg, isError = true) }
+                    }
                 }
                 uiState.successMessage?.let { msg ->
                     item { StatusBanner(message = msg, isError = false) }
@@ -193,6 +210,7 @@ fun SessionDetailScreen(
                         SessionSummaryCard(
                             session = activeSession,
                             role = role,
+                            isSubmitting = uiState.isLoading,
                             onSelfCheckIn = { viewModel.checkInSelf(courseId, sessionId) }
                         )
                     }
@@ -208,10 +226,10 @@ fun SessionDetailScreen(
 
                 if (uiState.attendances.isEmpty()) {
                     item {
-                        Text(
-                            text = "Belum ada mahasiswa terdaftar di mata kuliah ini.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        HadirKuEmptyState(
+                            icon = Icons.Default.GroupOff,
+                            title = "Belum Ada Peserta Kelas",
+                            description = "Belum ada mahasiswa yang terdaftar pada mata kuliah ini."
                         )
                     }
                 } else {
@@ -219,6 +237,7 @@ fun SessionDetailScreen(
                         AttendanceRecordCard(
                             item = item,
                             canEdit = role == "DOSEN",
+                            isSubmitting = uiState.isLoading,
                             onQuickStatus = { newStatus ->
                                 viewModel.updateManualAttendance(
                                     sessionId = sessionId,
@@ -240,6 +259,7 @@ fun SessionDetailScreen(
 private fun SessionSummaryCard(
     session: ClassSessionDto,
     role: String,
+    isSubmitting: Boolean,
     onSelfCheckIn: () -> Unit
 ) {
     Card(
@@ -250,7 +270,7 @@ private fun SessionSummaryCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -263,18 +283,17 @@ private fun SessionSummaryCard(
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = "${session.status} • ${session.modePresensi}",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AttendanceModeBadge(modePresensi = session.modePresensi)
+                    SessionOrTaskStatusBadge(status = session.status)
+                }
             }
             Text(
                 text = session.topik,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
             Text(
                 text = "Tanggal: ${session.hariTanggal.take(10)}",
                 style = MaterialTheme.typography.bodyMedium
@@ -284,14 +303,40 @@ private fun SessionSummaryCard(
                 style = MaterialTheme.typography.bodyMedium
             )
 
-            if (role == "MAHASISWA" && session.status == "OPEN" && session.modePresensi == "MANDIRI") {
-                Button(
-                    onClick = onSelfCheckIn,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp)
+            if (role == "MAHASISWA") {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Presensi Mandiri Sekarang (HADIR)")
+                    Text(
+                        text = "Status Anda:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    AttendanceStatusBadge(status = session.myAttendanceStatus)
+                }
+
+                if (session.status == "OPEN" &&
+                    session.modePresensi == "MANDIRI" &&
+                    session.myAttendanceStatus != "HADIR"
+                ) {
+                    Button(
+                        onClick = onSelfCheckIn,
+                        enabled = !isSubmitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                    ) {
+                        if (isSubmitting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            Text("Presensi Mandiri Sekarang (HADIR)")
+                        }
+                    }
                 }
             }
         }
@@ -302,6 +347,7 @@ private fun SessionSummaryCard(
 private fun AttendanceRecordCard(
     item: AttendanceItemDto,
     canEdit: Boolean,
+    isSubmitting: Boolean,
     onQuickStatus: (String) -> Unit,
     onOpenDetailDialog: () -> Unit
 ) {
@@ -313,7 +359,7 @@ private fun AttendanceRecordCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -332,9 +378,9 @@ private fun AttendanceRecordCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                AssistChip(
-                    onClick = { if (canEdit) onOpenDetailDialog() },
-                    label = { Text(item.status, fontWeight = FontWeight.Bold) }
+                AttendanceStatusBadge(
+                    status = item.status,
+                    onClick = if (canEdit && !isSubmitting) onOpenDetailDialog else null
                 )
             }
 
@@ -355,6 +401,7 @@ private fun AttendanceRecordCard(
                     statusPresensiOptions.forEach { st ->
                         FilterChip(
                             selected = item.status == st,
+                            enabled = !isSubmitting,
                             onClick = { onQuickStatus(st) },
                             label = { Text(st) }
                         )
@@ -362,6 +409,7 @@ private fun AttendanceRecordCard(
                 }
                 OutlinedButton(
                     onClick = onOpenDetailDialog,
+                    enabled = !isSubmitting,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Ubah Status & Catatan")
@@ -374,14 +422,15 @@ private fun AttendanceRecordCard(
 @Composable
 private fun ManualAttendanceDialog(
     item: AttendanceItemDto,
+    isSubmitting: Boolean,
     onDismiss: () -> Unit,
     onSave: (String, String) -> Unit
 ) {
-    var selectedStatus by remember { mutableStateOf(item.status) }
-    var catatan by remember { mutableStateOf(item.catatan.orEmpty()) }
+    var selectedStatus by remember(item) { mutableStateOf(item.status) }
+    var catatan by remember(item) { mutableStateOf(item.catatan.orEmpty()) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
         title = { Text("Presensi: ${item.namaLengkap}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -403,12 +452,18 @@ private fun ManualAttendanceDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(selectedStatus, catatan) }) {
+            TextButton(
+                enabled = !isSubmitting,
+                onClick = { onSave(selectedStatus, catatan) }
+            ) {
                 Text("Simpan")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                enabled = !isSubmitting,
+                onClick = onDismiss
+            ) {
                 Text("Batal")
             }
         }

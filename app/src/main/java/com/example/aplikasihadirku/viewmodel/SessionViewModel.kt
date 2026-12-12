@@ -11,6 +11,8 @@ import com.example.aplikasihadirku.model.CourseRecapResponse
 import com.example.aplikasihadirku.model.ManualAttendanceRequest
 import com.example.aplikasihadirku.model.SessionRequest
 import com.example.aplikasihadirku.repositori.HadirKuRepository
+import com.example.aplikasihadirku.view.FormValidation
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class SessionUiState(
@@ -53,6 +55,22 @@ class SessionViewModel(
         }
     }
 
+    private fun validateSessionInput(
+        pertemuanKe: Int,
+        topik: String,
+        hariTanggal: String,
+        jamBuka: String,
+        jamTutup: String
+    ): String? {
+        if (pertemuanKe < 1) return "Nomor pertemuan minimal 1."
+        FormValidation.validateRequired(topik, "Topik pertemuan")?.let { return it }
+        FormValidation.validateDateYyyyMmDd(hariTanggal)?.let { return it }
+        FormValidation.validateTimeHhMmSs(jamBuka, "Jam buka")?.let { return it }
+        FormValidation.validateTimeHhMmSs(jamTutup, "Jam tutup")?.let { return it }
+        FormValidation.validateTimeRange(jamBuka, jamTutup)?.let { return it }
+        return null
+    }
+
     fun createSession(
         courseId: Int,
         pertemuanKe: Int,
@@ -64,8 +82,9 @@ class SessionViewModel(
         status: String = "OPEN",
         onSuccess: () -> Unit = {}
     ) {
-        if (topik.isBlank() || hariTanggal.isBlank() || jamBuka.isBlank() || jamTutup.isBlank()) {
-            uiState = uiState.copy(errorMessage = "Topik, tanggal, jam buka, dan jam tutup wajib diisi")
+        val validationError = validateSessionInput(pertemuanKe, topik, hariTanggal, jamBuka, jamTutup)
+        if (validationError != null) {
+            uiState = uiState.copy(errorMessage = validationError)
             return
         }
 
@@ -110,8 +129,9 @@ class SessionViewModel(
         status: String,
         onSuccess: () -> Unit = {}
     ) {
-        if (topik.isBlank() || hariTanggal.isBlank() || jamBuka.isBlank() || jamTutup.isBlank()) {
-            uiState = uiState.copy(errorMessage = "Topik, tanggal, jam buka, dan jam tutup wajib diisi")
+        val validationError = validateSessionInput(pertemuanKe, topik, hariTanggal, jamBuka, jamTutup)
+        if (validationError != null) {
+            uiState = uiState.copy(errorMessage = validationError)
             return
         }
 
@@ -171,9 +191,12 @@ class SessionViewModel(
             uiState = uiState.copy(isLoading = true, errorMessage = null)
             repository.getSessionAttendances(sessionId)
                 .onSuccess { res ->
+                    val currentUserId = repository.sessionFlow.first().userId
+                    val derivedMyStatus = res.session.myAttendanceStatus
+                        ?: res.data.firstOrNull { it.mahasiswaId == currentUserId && it.id > 0 }?.status
                     uiState = uiState.copy(
                         isLoading = false,
-                        activeSession = res.session,
+                        activeSession = res.session.copy(myAttendanceStatus = derivedMyStatus),
                         attendances = res.data
                     )
                 }
