@@ -84,11 +84,21 @@ class TokenManager(private val context: Context) {
         }
     }
 
-    suspend fun updateProfileCache(namaLengkap: String, nimNidn: String, prodi: String?) {
+    suspend fun updateProfileCache(
+        namaLengkap: String,
+        nimNidn: String,
+        prodi: String?,
+        email: String? = null,
+        role: String? = null,
+        userId: Int? = null
+    ) {
         context.dataStore.edit { prefs ->
             prefs[KEY_NAMA_LENGKAP] = namaLengkap
             prefs[KEY_NIM_NIDN] = nimNidn
             prefs[KEY_PRODI] = prodi ?: ""
+            if (!email.isNullOrBlank()) prefs[KEY_EMAIL] = email
+            if (!role.isNullOrBlank()) prefs[KEY_ROLE] = role
+            if (userId != null && userId > 0) prefs[KEY_USER_ID] = userId
         }
     }
 

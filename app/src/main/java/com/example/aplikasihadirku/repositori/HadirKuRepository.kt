@@ -122,7 +122,10 @@ class HadirKuRepository(
             tokenManager.updateProfileCache(
                 namaLengkap = res.data.namaLengkap,
                 nimNidn = res.data.nimNidn,
-                prodi = res.data.prodi
+                prodi = res.data.prodi,
+                email = res.data.email,
+                role = res.data.role,
+                userId = res.data.id
             )
             res.data
         }
@@ -133,7 +136,10 @@ class HadirKuRepository(
             tokenManager.updateProfileCache(
                 namaLengkap = res.data.namaLengkap,
                 nimNidn = res.data.nimNidn,
-                prodi = res.data.prodi
+                prodi = res.data.prodi,
+                email = res.data.email,
+                role = res.data.role,
+                userId = res.data.id
             )
             res.data
         }
