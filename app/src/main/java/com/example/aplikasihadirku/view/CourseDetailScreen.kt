@@ -6,17 +6,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EventBusy
+import androidx.compose.material.icons.filled.GroupOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -44,12 +53,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aplikasihadirku.model.AssignmentDto
 import com.example.aplikasihadirku.model.ClassSessionDto
@@ -61,6 +71,10 @@ import com.example.aplikasihadirku.viewmodel.CourseViewModel
 import com.example.aplikasihadirku.viewmodel.PenyediaViewModel
 import com.example.aplikasihadirku.viewmodel.ReportViewModel
 import com.example.aplikasihadirku.viewmodel.SessionViewModel
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun CourseDetailScreen(
@@ -84,11 +98,15 @@ fun CourseDetailScreen(
     val context = LocalContext.current
 
     var identifierInput by remember { mutableStateOf("") }
+    var identifierTouched by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showCreateSessionDialog by remember { mutableStateOf(false) }
     var showCreateAssignmentDialog by remember { mutableStateOf(false) }
     var selectedSection by remember { mutableIntStateOf(0) } // 0: Sesi, 1: Tugas, 2: Peserta, 3: Rekap
     var selectedExportFormat by remember { mutableStateOf("CSV") }
+
+    val rawEnrollError = FormValidation.validateEnrollIdentifier(identifierInput)
+    val enrollError = if (identifierTouched || identifierInput.isNotEmpty()) rawEnrollError else null
 
     LaunchedEffect(courseId) {
         courseViewModel.clearMessages()
@@ -125,15 +143,23 @@ fun CourseDetailScreen(
         }
     }
 
+    LaunchedEffect(courseState.successMessage) {
+        if (courseState.successMessage != null && identifierInput.isNotBlank()) {
+            identifierInput = ""
+            identifierTouched = false
+        }
+    }
+
     if (showDeleteDialog) {
         AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
+            onDismissRequest = { if (!courseState.isSubmitting) showDeleteDialog = false },
             title = { Text("Hapus Mata Kuliah") },
             text = {
                 Text("Yakin ingin menghapus mata kuliah ini? Data sesi, kehadiran, dan tugas terkait juga dapat terdampak.")
             },
             confirmButton = {
                 TextButton(
+                    enabled = !courseState.isSubmitting,
                     onClick = {
                         showDeleteDialog = false
                         courseViewModel.deleteCourse(courseId)
@@ -143,7 +169,10 @@ fun CourseDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(
+                    enabled = !courseState.isSubmitting,
+                    onClick = { showDeleteDialog = false }
+                ) {
                     Text("Batal")
                 }
             }
@@ -156,9 +185,13 @@ fun CourseDetailScreen(
             title = "Buka Sesi Pertemuan Baru",
             initialSession = null,
             defaultPertemuanKe = nextPertemuan,
-            onDismiss = { showCreateSessionDialog = false },
-            onConfirm = { pertemuanKe, topik, tanggal, jamBuka, jamTutup, modePresensi, status ->
+            isSubmitting = sessionState.isLoading,
+            errorMessage = sessionState.errorMessage,
+            onDismiss = {
+                sessionViewModel.clearMessages()
                 showCreateSessionDialog = false
+            },
+            onConfirm = { pertemuanKe, topik, tanggal, jamBuka, jamTutup, modePresensi, status ->
                 sessionViewModel.createSession(
                     courseId = courseId,
                     pertemuanKe = pertemuanKe,
@@ -167,7 +200,8 @@ fun CourseDetailScreen(
                     jamBuka = jamBuka,
                     jamTutup = jamTutup,
                     modePresensi = modePresensi,
-                    status = status
+                    status = status,
+                    onSuccess = { showCreateSessionDialog = false }
                 )
             }
         )
@@ -177,15 +211,20 @@ fun CourseDetailScreen(
         AssignmentFormDialog(
             title = "Buat Tugas Baru",
             initialAssignment = null,
-            onDismiss = { showCreateAssignmentDialog = false },
-            onConfirm = { judul, instruksi, waktuBuka, deadlineAt ->
+            isSubmitting = assignmentState.isLoading,
+            errorMessage = assignmentState.errorMessage,
+            onDismiss = {
+                assignmentViewModel.clearMessages()
                 showCreateAssignmentDialog = false
+            },
+            onConfirm = { judul, instruksi, waktuBuka, deadlineAt ->
                 assignmentViewModel.createAssignment(
                     courseId = courseId,
                     judul = judul,
                     instruksi = instruksi,
                     waktuBuka = waktuBuka,
-                    deadlineAt = deadlineAt
+                    deadlineAt = deadlineAt,
+                    onSuccess = { showCreateAssignmentDialog = false }
                 )
             }
         )
@@ -232,14 +271,18 @@ fun CourseDetailScreen(
                 courseState.successMessage?.let { msg ->
                     item { StatusBanner(message = msg, isError = false) }
                 }
-                sessionState.errorMessage?.let { msg ->
-                    item { StatusBanner(message = msg, isError = true) }
+                if (!showCreateSessionDialog) {
+                    sessionState.errorMessage?.let { msg ->
+                        item { StatusBanner(message = msg, isError = true) }
+                    }
                 }
                 sessionState.successMessage?.let { msg ->
                     item { StatusBanner(message = msg, isError = false) }
                 }
-                assignmentState.errorMessage?.let { msg ->
-                    item { StatusBanner(message = msg, isError = true) }
+                if (!showCreateAssignmentDialog) {
+                    assignmentState.errorMessage?.let { msg ->
+                        item { StatusBanner(message = msg, isError = true) }
+                    }
                 }
                 assignmentState.successMessage?.let { msg ->
                     item { StatusBanner(message = msg, isError = false) }
@@ -285,7 +328,7 @@ fun CourseDetailScreen(
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                                 Text(
-                                    text = "Total Peserta: ${course.peserta?.size ?: course.totalMahasiswa}",
+                                    text = "Total Peserta: ${course.peserta?.size ?: course.totalMahasiswa} Mahasiswa",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -338,21 +381,36 @@ fun CourseDetailScreen(
                             if (role == "DOSEN") {
                                 item {
                                     Button(
-                                        onClick = { showCreateSessionDialog = true },
+                                        onClick = {
+                                            sessionViewModel.clearMessages()
+                                            showCreateSessionDialog = true
+                                        },
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Icon(imageVector = Icons.Default.Add, contentDescription = null)
-                                        Text("  Buka Sesi Pertemuan")
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Buka Sesi Pertemuan")
                                     }
                                 }
                             }
 
                             if (sessionState.sessions.isEmpty()) {
                                 item {
-                                    Text(
-                                        text = "Belum ada sesi pertemuan untuk mata kuliah ini.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    HadirKuEmptyState(
+                                        icon = Icons.Default.EventBusy,
+                                        title = "Belum Ada Sesi Pertemuan",
+                                        description = if (role == "DOSEN") {
+                                            "Belum ada sesi perkuliahan yang dibuka untuk mata kuliah ini."
+                                        } else {
+                                            "Dosen belum membuka sesi pertemuan pada mata kuliah ini."
+                                        },
+                                        actionLabel = if (role == "DOSEN") "Buka Sesi Pertemuan" else null,
+                                        onActionClick = if (role == "DOSEN") {
+                                            {
+                                                sessionViewModel.clearMessages()
+                                                showCreateSessionDialog = true
+                                            }
+                                        } else null
                                     )
                                 }
                             } else {
@@ -360,6 +418,7 @@ fun CourseDetailScreen(
                                     SessionItemCard(
                                         session = session,
                                         role = role,
+                                        isSubmitting = sessionState.isLoading,
                                         onOpenDetail = { onNavigateToSessionDetail(courseId, session.id) },
                                         onSelfCheckIn = { sessionViewModel.checkInSelf(courseId, session.id) }
                                     )
@@ -371,21 +430,36 @@ fun CourseDetailScreen(
                             if (role == "DOSEN") {
                                 item {
                                     Button(
-                                        onClick = { showCreateAssignmentDialog = true },
+                                        onClick = {
+                                            assignmentViewModel.clearMessages()
+                                            showCreateAssignmentDialog = true
+                                        },
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Icon(imageVector = Icons.Default.Add, contentDescription = null)
-                                        Text("  Tambah Tugas Baru")
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Tambah Tugas Baru")
                                     }
                                 }
                             }
 
                             if (assignmentState.assignments.isEmpty()) {
                                 item {
-                                    Text(
-                                        text = "Belum ada tugas pada mata kuliah ini.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    HadirKuEmptyState(
+                                        icon = Icons.AutoMirrored.Filled.Assignment,
+                                        title = "Belum Ada Tugas",
+                                        description = if (role == "DOSEN") {
+                                            "Belum ada tugas yang diberikan pada mata kuliah ini."
+                                        } else {
+                                            "Belum ada tugas perkuliahan yang tersedia saat ini."
+                                        },
+                                        actionLabel = if (role == "DOSEN") "Tambah Tugas Baru" else null,
+                                        onActionClick = if (role == "DOSEN") {
+                                            {
+                                                assignmentViewModel.clearMessages()
+                                                showCreateAssignmentDialog = true
+                                            }
+                                        } else null
                                     )
                                 }
                             } else {
@@ -419,22 +493,38 @@ fun CourseDetailScreen(
                                             )
                                             OutlinedTextField(
                                                 value = identifierInput,
-                                                onValueChange = { identifierInput = it },
+                                                onValueChange = {
+                                                    identifierInput = it
+                                                    identifierTouched = true
+                                                    if (courseState.errorMessage != null || courseState.successMessage != null) {
+                                                        courseViewModel.clearMessages()
+                                                    }
+                                                },
                                                 modifier = Modifier.fillMaxWidth(),
                                                 singleLine = true,
-                                                label = { Text("NIM atau Email Mahasiswa (*.ac.id)") }
+                                                isError = enrollError != null,
+                                                supportingText = {
+                                                    FieldSupportingText(
+                                                        errorText = enrollError,
+                                                        helperText = "Masukkan NIM atau email akademik (*.ac.id)"
+                                                    )
+                                                },
+                                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                                label = { Text("NIM atau Email Mahasiswa (*.ac.id) *") }
                                             )
                                             Button(
                                                 onClick = {
-                                                    val target = identifierInput.trim()
-                                                    courseViewModel.enrollStudent(courseId, target)
-                                                    identifierInput = ""
+                                                    identifierTouched = true
+                                                    if (rawEnrollError == null) {
+                                                        courseViewModel.enrollStudent(courseId, identifierInput.trim())
+                                                    }
                                                 },
-                                                enabled = !courseState.isSubmitting,
+                                                enabled = rawEnrollError == null && !courseState.isSubmitting,
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 if (courseState.isSubmitting) {
                                                     CircularProgressIndicator(
+                                                        modifier = Modifier.size(20.dp),
                                                         strokeWidth = 2.dp,
                                                         color = MaterialTheme.colorScheme.onPrimary
                                                     )
@@ -450,17 +540,21 @@ fun CourseDetailScreen(
                             val pesertaList = course.peserta.orEmpty()
                             if (pesertaList.isEmpty()) {
                                 item {
-                                    Text(
-                                        text = "Belum ada mahasiswa terdaftar pada mata kuliah ini.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    HadirKuEmptyState(
+                                        icon = Icons.Default.GroupOff,
+                                        title = "Belum Ada Peserta Kelas",
+                                        description = if (role == "DOSEN") {
+                                            "Belum ada mahasiswa yang terdaftar. Gunakan formulir di atas untuk mendaftarkan mahasiswa."
+                                        } else {
+                                            "Belum ada data peserta yang terdaftar pada mata kuliah ini."
+                                        }
                                     )
                                 }
                             } else {
                                 items(pesertaList, key = { it.id }) { student ->
                                     ParticipantCard(
                                         student = student,
-                                        canRemove = role == "DOSEN",
+                                        canRemove = role == "DOSEN" && !courseState.isSubmitting,
                                         onRemove = { courseViewModel.removeEnrollment(courseId, student.id) }
                                     )
                                 }
@@ -557,10 +651,10 @@ fun CourseDetailScreen(
 
                             if (recapItems.isEmpty()) {
                                 item {
-                                    Text(
-                                        text = "Data rekap kehadiran belum tersedia.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    HadirKuEmptyState(
+                                        icon = Icons.Default.Assessment,
+                                        title = "Data Rekap Belum Tersedia",
+                                        description = "Rekap kehadiran akan muncul setelah ada peserta dan sesi pertemuan pada mata kuliah ini."
                                     )
                                 }
                             } else {
@@ -630,7 +724,7 @@ private fun LocalReportCard(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "${report.format} • ${report.sizeBytes} bytes",
+                    text = "${report.format} • ${formatFileSize(report.sizeBytes)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -662,7 +756,7 @@ private fun AssignmentItemCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -670,16 +764,12 @@ private fun AssignmentItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Tugas",
+                    text = "Tugas Kuliah",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = assignment.status,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                SessionOrTaskStatusBadge(status = assignment.status)
             }
             Text(
                 text = assignment.judul,
@@ -687,7 +777,7 @@ private fun AssignmentItemCard(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Tenggat: ${assignment.deadlineAt.replace("T", " ").take(19)}",
+                text = "Tenggat Waktu: ${assignment.deadlineAt.replace("T", " ").take(19)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -698,12 +788,20 @@ private fun AssignmentItemCard(
                     fontWeight = FontWeight.Medium
                 )
             } else {
-                val statusSub = if (assignment.mySubmission != null) "SUDAH DIKUMPULKAN" else "BELUM DIKUMPULKAN"
-                Text(
-                    text = "Status Anda: $statusSub",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Status Anda:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    SubmissionStatusBadge(
+                        isSubmitted = assignment.mySubmission != null,
+                        isPastDeadline = assignment.isPastDeadline
+                    )
+                }
             }
             OutlinedButton(
                 onClick = onOpenDetail,
@@ -720,58 +818,149 @@ fun AssignmentFormDialog(
     title: String,
     initialAssignment: AssignmentDto?,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, String, String) -> Unit
+    onConfirm: (String, String, String, String) -> Unit,
+    isSubmitting: Boolean = false,
+    errorMessage: String? = null
 ) {
-    var judul by remember { mutableStateOf(initialAssignment?.judul.orEmpty()) }
-    var instruksi by remember { mutableStateOf(initialAssignment?.instruksi.orEmpty()) }
-    var waktuBuka by remember {
+    val defaultOpen = remember {
+        SimpleDateFormat("yyyy-MM-dd 08:00:00", Locale.US).format(Date())
+    }
+    val defaultDeadline = remember {
+        val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, 7) }
+        SimpleDateFormat("yyyy-MM-dd 23:59:00", Locale.US).format(cal.time)
+    }
+
+    var judul by remember(initialAssignment) { mutableStateOf(initialAssignment?.judul.orEmpty()) }
+    var instruksi by remember(initialAssignment) { mutableStateOf(initialAssignment?.instruksi.orEmpty()) }
+    var waktuBuka by remember(initialAssignment) {
         mutableStateOf(
-            initialAssignment?.waktuBuka?.replace("T", " ")?.take(19) ?: "2026-12-09 08:00:00"
+            initialAssignment?.waktuBuka?.replace("T", " ")?.take(19) ?: defaultOpen
         )
     }
-    var deadlineAt by remember {
+    var deadlineAt by remember(initialAssignment) {
         mutableStateOf(
-            initialAssignment?.deadlineAt?.replace("T", " ")?.take(19) ?: "2026-12-16 23:59:00"
+            initialAssignment?.deadlineAt?.replace("T", " ")?.take(19) ?: defaultDeadline
         )
     }
 
+    var judulTouched by remember(initialAssignment) { mutableStateOf(false) }
+    var waktuBukaTouched by remember(initialAssignment) { mutableStateOf(false) }
+    var deadlineTouched by remember(initialAssignment) { mutableStateOf(false) }
+
+    val rawJudulError = FormValidation.validateRequired(judul, "Judul tugas")
+    val rawWaktuBukaError = FormValidation.validateDateTimeYyyyMmDdHhMmSs(waktuBuka, "Waktu buka")
+    val rawDeadlineFormatError = FormValidation.validateDateTimeYyyyMmDdHhMmSs(deadlineAt, "Tenggat waktu")
+    val rawDeadlineOrderError = if (rawWaktuBukaError == null && rawDeadlineFormatError == null) {
+        FormValidation.validateDateTimeRange(waktuBuka, deadlineAt)
+    } else null
+    val rawDeadlineError = rawDeadlineFormatError ?: rawDeadlineOrderError
+
+    val judulError = if (judulTouched) rawJudulError else null
+    val waktuBukaError = if (waktuBukaTouched || waktuBuka.isNotEmpty()) rawWaktuBukaError else null
+    val deadlineError = if (deadlineTouched || deadlineAt.isNotEmpty() || rawDeadlineOrderError != null) {
+        rawDeadlineError
+    } else null
+
+    val isFormValid = rawJudulError == null && rawWaktuBukaError == null && rawDeadlineError == null
+
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (errorMessage != null) {
+                    StatusBanner(message = errorMessage, isError = true)
+                }
+
                 OutlinedTextField(
                     value = judul,
-                    onValueChange = { judul = it },
+                    onValueChange = {
+                        judul = it
+                        judulTouched = true
+                    },
                     singleLine = true,
-                    label = { Text("Judul Tugas") }
+                    isError = judulError != null,
+                    supportingText = if (judulError != null) {
+                        { FieldSupportingText(errorText = judulError) }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    label = { Text("Judul Tugas *") },
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = instruksi,
                     onValueChange = { instruksi = it },
-                    label = { Text("Instruksi Tugas (opsional)") }
+                    label = { Text("Instruksi Tugas (opsional)") },
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = waktuBuka,
-                    onValueChange = { waktuBuka = it },
+                    onValueChange = {
+                        waktuBuka = it
+                        waktuBukaTouched = true
+                    },
                     singleLine = true,
-                    label = { Text("Waktu Buka (YYYY-MM-DD HH:MM:SS)") }
+                    isError = waktuBukaError != null,
+                    supportingText = {
+                        FieldSupportingText(
+                            errorText = waktuBukaError,
+                            helperText = "Format: YYYY-MM-DD HH:MM:SS"
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    label = { Text("Waktu Buka *") },
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = deadlineAt,
-                    onValueChange = { deadlineAt = it },
+                    onValueChange = {
+                        deadlineAt = it
+                        deadlineTouched = true
+                    },
                     singleLine = true,
-                    label = { Text("Deadline (YYYY-MM-DD HH:MM:SS)") }
+                    isError = deadlineError != null,
+                    supportingText = {
+                        FieldSupportingText(
+                            errorText = deadlineError,
+                            helperText = "Harus setelah waktu buka (YYYY-MM-DD HH:MM:SS)"
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    label = { Text("Tenggat Waktu *") },
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(judul, instruksi, waktuBuka, deadlineAt) }) {
-                Text("Simpan")
+            TextButton(
+                enabled = isFormValid && !isSubmitting,
+                onClick = {
+                    judulTouched = true
+                    waktuBukaTouched = true
+                    deadlineTouched = true
+                    if (isFormValid) {
+                        onConfirm(judul.trim(), instruksi.trim(), waktuBuka.trim(), deadlineAt.trim())
+                    }
+                }
+            ) {
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text("Simpan")
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                enabled = !isSubmitting,
+                onClick = onDismiss
+            ) {
                 Text("Batal")
             }
         }
@@ -782,6 +971,7 @@ fun AssignmentFormDialog(
 private fun SessionItemCard(
     session: ClassSessionDto,
     role: String,
+    isSubmitting: Boolean,
     onOpenDetail: () -> Unit,
     onSelfCheckIn: () -> Unit
 ) {
@@ -795,7 +985,7 @@ private fun SessionItemCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -808,11 +998,10 @@ private fun SessionItemCard(
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = "${session.status} • ${session.modePresensi}",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AttendanceModeBadge(modePresensi = session.modePresensi)
+                    SessionOrTaskStatusBadge(status = session.status)
+                }
             }
 
             Text(
@@ -834,18 +1023,24 @@ private fun SessionItemCard(
                     fontWeight = FontWeight.Medium
                 )
             } else {
-                val statusSaya = session.myAttendanceStatus ?: "BELUM PRESENSI"
-                Text(
-                    text = "Status Anda: $statusSaya",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Status Anda:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    AttendanceStatusBadge(status = session.myAttendanceStatus)
+                }
                 if (session.status == "OPEN" && session.modePresensi == "MANDIRI" && session.myAttendanceStatus != "HADIR") {
                     Button(
                         onClick = onSelfCheckIn,
+                        enabled = !isSubmitting,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Check-In Mandiri (HADIR)")
+                        Text("Presensi Mandiri (HADIR)")
                     }
                 }
             }
@@ -910,73 +1105,183 @@ fun SessionFormDialog(
     initialSession: ClassSessionDto?,
     defaultPertemuanKe: Int,
     onDismiss: () -> Unit,
-    onConfirm: (Int, String, String, String, String, String, String) -> Unit
+    onConfirm: (Int, String, String, String, String, String, String) -> Unit,
+    isSubmitting: Boolean = false,
+    errorMessage: String? = null
 ) {
-    var pertemuanText by remember {
+    val defaultDate = remember {
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    }
+
+    var pertemuanText by remember(initialSession, defaultPertemuanKe) {
         mutableStateOf((initialSession?.pertemuanKe ?: defaultPertemuanKe).toString())
     }
-    var topik by remember { mutableStateOf(initialSession?.topik.orEmpty()) }
-    var tanggal by remember {
-        mutableStateOf(initialSession?.hariTanggal?.take(10) ?: "2026-12-09")
+    var topik by remember(initialSession) { mutableStateOf(initialSession?.topik.orEmpty()) }
+    var tanggal by remember(initialSession) {
+        mutableStateOf(initialSession?.hariTanggal?.take(10) ?: defaultDate)
     }
-    var jamBuka by remember { mutableStateOf(initialSession?.jamBuka ?: "08:00:00") }
-    var jamTutup by remember { mutableStateOf(initialSession?.jamTutup ?: "10:00:00") }
-    var modePresensi by remember { mutableStateOf(initialSession?.modePresensi ?: "MANDIRI") }
-    var status by remember { mutableStateOf(initialSession?.status ?: "OPEN") }
+    var jamBuka by remember(initialSession) { mutableStateOf(initialSession?.jamBuka ?: "08:00:00") }
+    var jamTutup by remember(initialSession) { mutableStateOf(initialSession?.jamTutup ?: "10:00:00") }
+    var modePresensi by remember(initialSession) {
+        mutableStateOf(initialSession?.modePresensi ?: "MANDIRI")
+    }
+    var status by remember(initialSession) { mutableStateOf(initialSession?.status ?: "OPEN") }
+
+    var pertemuanTouched by remember(initialSession) { mutableStateOf(false) }
+    var topikTouched by remember(initialSession) { mutableStateOf(false) }
+    var tanggalTouched by remember(initialSession) { mutableStateOf(false) }
+    var jamBukaTouched by remember(initialSession) { mutableStateOf(false) }
+    var jamTutupTouched by remember(initialSession) { mutableStateOf(false) }
+
+    val rawPertemuanError = FormValidation.validatePertemuan(pertemuanText)
+    val rawTopikError = FormValidation.validateRequired(topik, "Topik pertemuan")
+    val rawTanggalError = FormValidation.validateDateYyyyMmDd(tanggal)
+    val rawJamBukaError = FormValidation.validateTimeHhMmSs(jamBuka, "Jam buka")
+    val rawJamTutupFormatError = FormValidation.validateTimeHhMmSs(jamTutup, "Jam tutup")
+    val rawJamOrderError = if (rawJamBukaError == null && rawJamTutupFormatError == null) {
+        FormValidation.validateTimeRange(jamBuka, jamTutup)
+    } else null
+    val rawJamTutupError = rawJamTutupFormatError ?: rawJamOrderError
+
+    val pertemuanError = if (pertemuanTouched || pertemuanText.isNotEmpty()) rawPertemuanError else null
+    val topikError = if (topikTouched) rawTopikError else null
+    val tanggalError = if (tanggalTouched || tanggal.isNotEmpty()) rawTanggalError else null
+    val jamBukaError = if (jamBukaTouched || jamBuka.isNotEmpty()) rawJamBukaError else null
+    val jamTutupError = if (jamTutupTouched || jamTutup.isNotEmpty() || rawJamOrderError != null) {
+        rawJamTutupError
+    } else null
+
+    val isFormValid = rawPertemuanError == null &&
+        rawTopikError == null &&
+        rawTanggalError == null &&
+        rawJamBukaError == null &&
+        rawJamTutupError == null
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isSubmitting) onDismiss() },
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (errorMessage != null) {
+                    StatusBanner(message = errorMessage, isError = true)
+                }
+
                 OutlinedTextField(
                     value = pertemuanText,
-                    onValueChange = { pertemuanText = it.filter { ch -> ch.isDigit() } },
+                    onValueChange = {
+                        pertemuanText = it.filter { ch -> ch.isDigit() }
+                        pertemuanTouched = true
+                    },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text("Pertemuan Ke-") }
+                    isError = pertemuanError != null,
+                    supportingText = {
+                        FieldSupportingText(
+                            errorText = pertemuanError,
+                            helperText = "Nomor pertemuan minimal 1"
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Next
+                    ),
+                    label = { Text("Pertemuan Ke- *") },
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = topik,
-                    onValueChange = { topik = it },
+                    onValueChange = {
+                        topik = it
+                        topikTouched = true
+                    },
                     singleLine = true,
-                    label = { Text("Topik Pertemuan") }
+                    isError = topikError != null,
+                    supportingText = if (topikError != null) {
+                        { FieldSupportingText(errorText = topikError) }
+                    } else null,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    label = { Text("Topik Pertemuan *") },
+                    modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = tanggal,
-                    onValueChange = { tanggal = it },
+                    onValueChange = {
+                        tanggal = it
+                        tanggalTouched = true
+                    },
                     singleLine = true,
-                    label = { Text("Tanggal (YYYY-MM-DD)") }
+                    isError = tanggalError != null,
+                    supportingText = {
+                        FieldSupportingText(
+                            errorText = tanggalError,
+                            helperText = "Format: YYYY-MM-DD"
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                    label = { Text("Tanggal *") },
+                    modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = jamBuka,
-                        onValueChange = { jamBuka = it },
+                        onValueChange = {
+                            jamBuka = it
+                            jamBukaTouched = true
+                        },
                         singleLine = true,
+                        isError = jamBukaError != null,
+                        supportingText = {
+                            FieldSupportingText(
+                                errorText = jamBukaError,
+                                helperText = "HH:MM:SS"
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                         modifier = Modifier.weight(1f),
-                        label = { Text("Jam Buka") }
+                        label = { Text("Jam Buka *") }
                     )
                     OutlinedTextField(
                         value = jamTutup,
-                        onValueChange = { jamTutup = it },
+                        onValueChange = {
+                            jamTutup = it
+                            jamTutupTouched = true
+                        },
                         singleLine = true,
+                        isError = jamTutupError != null,
+                        supportingText = {
+                            FieldSupportingText(
+                                errorText = jamTutupError,
+                                helperText = "HH:MM:SS"
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         modifier = Modifier.weight(1f),
-                        label = { Text("Jam Tutup") }
+                        label = { Text("Jam Tutup *") }
                     )
                 }
+                Text(
+                    text = "Mode Presensi:",
+                    style = MaterialTheme.typography.labelMedium
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = modePresensi == "MANDIRI",
                         onClick = { modePresensi = "MANDIRI" },
-                        label = { Text("MANDIRI") }
+                        label = { Text("Presensi Mandiri") }
                     )
                     FilterChip(
                         selected = modePresensi == "ABSEN_PANGGIL",
                         onClick = { modePresensi = "ABSEN_PANGGIL" },
-                        label = { Text("ABSEN_PANGGIL") }
+                        label = { Text("Absen Panggil") }
                     )
                 }
                 if (initialSession != null) {
+                    Text(
+                        text = "Status Sesi:",
+                        style = MaterialTheme.typography.labelMedium
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
                             selected = status == "OPEN",
@@ -994,16 +1299,42 @@ fun SessionFormDialog(
         },
         confirmButton = {
             TextButton(
+                enabled = isFormValid && !isSubmitting,
                 onClick = {
-                    val ke = pertemuanText.toIntOrNull() ?: defaultPertemuanKe
-                    onConfirm(ke, topik, tanggal, jamBuka, jamTutup, modePresensi, status)
+                    pertemuanTouched = true
+                    topikTouched = true
+                    tanggalTouched = true
+                    jamBukaTouched = true
+                    jamTutupTouched = true
+                    val ke = pertemuanText.toIntOrNull()
+                    if (isFormValid && ke != null) {
+                        onConfirm(
+                            ke,
+                            topik.trim(),
+                            tanggal.trim(),
+                            jamBuka.trim(),
+                            jamTutup.trim(),
+                            modePresensi,
+                            status
+                        )
+                    }
                 }
             ) {
-                Text("Simpan")
+                if (isSubmitting) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text("Simpan")
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                enabled = !isSubmitting,
+                onClick = onDismiss
+            ) {
                 Text("Batal")
             }
         }
