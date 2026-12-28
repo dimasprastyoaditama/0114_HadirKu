@@ -17,6 +17,10 @@ import kotlinx.coroutines.withContext
 data class ReportUiState(
     val isExporting: Boolean = false,
     val reports: List<LocalReportFile> = emptyList(),
+    val searchQuery: String = "",
+    val previewReport: LocalReportFile? = null,
+    val previewContent: String? = null,
+    val isLoadingPreview: Boolean = false,
     val message: String? = null,
     val isError: Boolean = false
 )
@@ -30,6 +34,10 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
 
     fun clearMessage() {
         uiState = uiState.copy(message = null, isError = false)
+    }
+
+    fun updateSearchQuery(query: String) {
+        uiState = uiState.copy(searchQuery = query)
     }
 
     fun loadSavedReports() {
@@ -66,6 +74,77 @@ class ReportViewModel(application: Application) : AndroidViewModel(application) 
                     uiState = uiState.copy(
                         isExporting = false,
                         message = err.message ?: "Gagal mengekspor laporan",
+                        isError = true
+                    )
+                }
+        }
+    }
+
+    fun openPreview(report: LocalReportFile) {
+        viewModelScope.launch {
+            uiState = uiState.copy(
+                previewReport = report,
+                previewContent = null,
+                isLoadingPreview = true
+            )
+            val result = withContext(Dispatchers.IO) {
+                reportHelper.readReportContent(report)
+            }
+            result
+                .onSuccess { text ->
+                    uiState = uiState.copy(
+                        previewContent = text,
+                        isLoadingPreview = false
+                    )
+                }
+                .onFailure { err ->
+                    uiState = uiState.copy(
+                        previewReport = null,
+                        previewContent = null,
+                        isLoadingPreview = false,
+                        message = err.message ?: "Gagal membaca isi berkas laporan.",
+                        isError = true
+                    )
+                }
+        }
+    }
+
+    fun dismissPreview() {
+        uiState = uiState.copy(
+            previewReport = null,
+            previewContent = null,
+            isLoadingPreview = false
+        )
+    }
+
+    fun renameReport(
+        report: LocalReportFile,
+        newName: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                reportHelper.renameReport(report, newName)
+            }
+            result
+                .onSuccess { renamed ->
+                    val updated = withContext(Dispatchers.IO) { reportHelper.getSavedReports() }
+                    val updatedPreview = if (uiState.previewReport?.fileUri == report.fileUri) {
+                        renamed
+                    } else {
+                        uiState.previewReport
+                    }
+                    uiState = uiState.copy(
+                        reports = updated,
+                        previewReport = updatedPreview,
+                        message = "Nama berkas berhasil diubah menjadi ${renamed.fileName}.",
+                        isError = false
+                    )
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    uiState = uiState.copy(
+                        message = err.message ?: "Gagal mengubah nama berkas laporan.",
                         isError = true
                     )
                 }
