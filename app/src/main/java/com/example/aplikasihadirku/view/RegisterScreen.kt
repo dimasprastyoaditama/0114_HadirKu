@@ -2,7 +2,6 @@ package com.example.aplikasihadirku.view
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +21,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +59,7 @@ fun RegisterScreen(
     var email by rememberSaveable { mutableStateOf("") }
     var nimNidn by rememberSaveable { mutableStateOf("") }
     var prodi by rememberSaveable { mutableStateOf("") }
-    var role by rememberSaveable { mutableStateOf("MAHASISWA") }
+    val role = "MAHASISWA"
     var password by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -71,7 +69,7 @@ fun RegisterScreen(
     var emailTouched by rememberSaveable { mutableStateOf(false) }
     var passwordTouched by rememberSaveable { mutableStateOf(false) }
 
-    val idLabel = if (role == "MAHASISWA") "NIM" else "NIDN"
+    val idLabel = "NIM"
     val rawNamaError = FormValidation.validatePersonName(namaLengkap)
     val rawNimError = FormValidation.validateNimNidn(nimNidn, idLabel)
     val rawProdiError = FormValidation.validateRequired(prodi, "Program studi")
@@ -131,24 +129,10 @@ fun RegisterScreen(
             }
 
             Text(
-                text = "Pilih Peran:",
-                style = MaterialTheme.typography.labelLarge
+                text = "Pendaftaran mandiri khusus akun Mahasiswa. Akun Dosen dikelola oleh administrator.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FilterChip(
-                    selected = role == "MAHASISWA",
-                    onClick = { role = "MAHASISWA" },
-                    label = { Text("Mahasiswa") }
-                )
-                FilterChip(
-                    selected = role == "DOSEN",
-                    onClick = { role = "DOSEN" },
-                    label = { Text("Dosen") }
-                )
-            }
 
             OutlinedTextField(
                 value = namaLengkap,
