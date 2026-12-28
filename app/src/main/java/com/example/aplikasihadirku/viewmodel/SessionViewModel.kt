@@ -260,6 +260,31 @@ class SessionViewModel(
         }
     }
 
+    fun deleteAttendance(
+        sessionId: Int,
+        attendanceId: Int,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            uiState = uiState.copy(isLoading = true, errorMessage = null, successMessage = null)
+            repository.deleteAttendance(attendanceId)
+                .onSuccess { res ->
+                    uiState = uiState.copy(
+                        isLoading = false,
+                        successMessage = res.message
+                    )
+                    loadSessionAttendances(sessionId)
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    uiState = uiState.copy(
+                        isLoading = false,
+                        errorMessage = err.message ?: "Gagal menghapus data presensi"
+                    )
+                }
+        }
+    }
+
     fun loadCourseRecap(courseId: Int) {
         viewModelScope.launch {
             uiState = uiState.copy(isLoading = true, errorMessage = null)
