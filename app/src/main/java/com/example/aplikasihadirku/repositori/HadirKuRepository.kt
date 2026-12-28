@@ -208,6 +208,9 @@ class HadirKuRepository(
     ): Result<BasicResponse> =
         safeApiCall({ apiService.updateManualAttendance(sessionId, request) }) { it }
 
+    suspend fun deleteAttendance(attendanceId: Int): Result<BasicResponse> =
+        safeApiCall({ apiService.deleteAttendance(attendanceId) }) { it }
+
     suspend fun getCourseRecap(courseId: Int): Result<CourseRecapResponse> =
         safeApiCall({ apiService.getCourseRecap(courseId) }) { it }
 
