@@ -21,10 +21,7 @@ class DefaultAppContainer(
 ) : AppContainer {
 
     companion object {
-        // Konfigurasi alamat server REST API HadirKu:
-        // - Emulator Android (AVD) : "http://10.0.2.2:3000/"
-        // - HP fisik (Wi-Fi sama) : "http://<IP-LAN-LAPTOP>:3000/" (contoh: "http://192.168.0.199:3000/")
-        const val BASE_URL = "http://192.168.0.199:3000/"
+        const val BASE_URL = "http://127.0.0.1:3000/"
         // const val BASE_URL = "http://10.0.2.2:3000/"
     }
 
