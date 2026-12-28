@@ -2,13 +2,16 @@ package com.example.aplikasihadirku.view
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,12 +23,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Assignment
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EventBusy
 import androidx.compose.material.icons.filled.GroupOff
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -49,10 +57,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -102,13 +112,17 @@ fun CourseDetailScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showCreateSessionDialog by remember { mutableStateOf(false) }
     var showCreateAssignmentDialog by remember { mutableStateOf(false) }
-    var selectedSection by remember { mutableIntStateOf(0) } // 0: Sesi, 1: Tugas, 2: Peserta, 3: Rekap
-    var selectedExportFormat by remember { mutableStateOf("CSV") }
+    var selectedSection by rememberSaveable { mutableIntStateOf(0) } // 0: Sesi, 1: Tugas, 2: Peserta, 3: Rekap
+    var selectedExportFormat by rememberSaveable { mutableStateOf("CSV") }
+    var sessionSearchQuery by rememberSaveable { mutableStateOf("") }
+    var assignmentSearchQuery by rememberSaveable { mutableStateOf("") }
+    var renamingReport by remember { mutableStateOf<LocalReportFile?>(null) }
+    var deletingReport by remember { mutableStateOf<LocalReportFile?>(null) }
 
     val rawEnrollError = FormValidation.validateEnrollIdentifier(identifierInput)
     val enrollError = if (identifierTouched || identifierInput.isNotEmpty()) rawEnrollError else null
 
-    LaunchedEffect(courseId) {
+    LaunchedEffect(courseId, role) {
         courseViewModel.clearMessages()
         sessionViewModel.clearMessages()
         assignmentViewModel.clearMessages()
@@ -116,18 +130,24 @@ fun CourseDetailScreen(
         courseViewModel.loadCourseDetail(courseId)
         sessionViewModel.loadSessions(courseId)
         assignmentViewModel.loadAssignments(courseId)
-        sessionViewModel.loadCourseRecap(courseId)
-        reportViewModel.loadSavedReports()
+        if (role == "DOSEN") {
+            sessionViewModel.loadCourseRecap(courseId)
+            reportViewModel.loadSavedReports()
+        } else if (selectedSection == 3) {
+            selectedSection = 0
+        }
     }
 
-    DisposableEffect(lifecycleOwner, courseId) {
+    DisposableEffect(lifecycleOwner, courseId, role) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 courseViewModel.loadCourseDetail(courseId)
                 sessionViewModel.loadSessions(courseId)
                 assignmentViewModel.loadAssignments(courseId)
-                sessionViewModel.loadCourseRecap(courseId)
-                reportViewModel.loadSavedReports()
+                if (role == "DOSEN") {
+                    sessionViewModel.loadCourseRecap(courseId)
+                    reportViewModel.loadSavedReports()
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -226,6 +246,61 @@ fun CourseDetailScreen(
                     deadlineAt = deadlineAt,
                     onSuccess = { showCreateAssignmentDialog = false }
                 )
+            }
+        )
+    }
+
+    reportState.previewReport?.let { report ->
+        ReportPreviewDialog(
+            report = report,
+            content = reportState.previewContent,
+            isLoading = reportState.isLoadingPreview,
+            onDismiss = { reportViewModel.dismissPreview() },
+            onOpenExternal = {
+                runCatching {
+                    context.startActivity(reportViewModel.getOpenIntent(report))
+                }.onFailure {
+                    Toast.makeText(
+                        context,
+                        "Tidak ada aplikasi pembuka berkas ${report.format}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        )
+    }
+
+    renamingReport?.let { report ->
+        RenameReportDialog(
+            report = report,
+            onDismiss = { renamingReport = null },
+            onConfirm = { newName ->
+                reportViewModel.renameReport(report, newName) {
+                    renamingReport = null
+                }
+            }
+        )
+    }
+
+    deletingReport?.let { report ->
+        AlertDialog(
+            onDismissRequest = { deletingReport = null },
+            title = { Text("Hapus Berkas Laporan") },
+            text = { Text("Yakin ingin menghapus berkas \"${report.fileName}\" dari penyimpanan lokal?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        reportViewModel.deleteReport(report)
+                        deletingReport = null
+                    }
+                ) {
+                    Text("Hapus", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingReport = null }) {
+                    Text("Batal")
+                }
             }
         )
     }
@@ -362,22 +437,37 @@ fun CourseDetailScreen(
                                     label = { Text("Peserta (${course.peserta?.size ?: 0})") }
                                 )
                             }
-                            item {
-                                FilterChip(
-                                    selected = selectedSection == 3,
-                                    onClick = {
-                                        selectedSection = 3
-                                        sessionViewModel.loadCourseRecap(courseId)
-                                        reportViewModel.loadSavedReports()
-                                    },
-                                    label = { Text("Rekap") }
-                                )
+                            if (role == "DOSEN") {
+                                item {
+                                    FilterChip(
+                                        selected = selectedSection == 3,
+                                        onClick = {
+                                            selectedSection = 3
+                                            sessionViewModel.loadCourseRecap(courseId)
+                                            reportViewModel.loadSavedReports()
+                                        },
+                                        label = { Text("Rekap") }
+                                    )
+                                }
                             }
                         }
                     }
 
                     when (selectedSection) {
                         0 -> {
+                            val filteredSessions = if (sessionSearchQuery.isNotBlank()) {
+                                val q = sessionSearchQuery.trim().lowercase()
+                                sessionState.sessions.filter {
+                                    it.topik.lowercase().contains(q) ||
+                                        it.hariTanggal.lowercase().contains(q) ||
+                                        it.modePresensi.lowercase().contains(q) ||
+                                        it.status.lowercase().contains(q) ||
+                                        "pertemuan ${it.pertemuanKe}".contains(q)
+                                }
+                            } else {
+                                sessionState.sessions
+                            }
+
                             if (role == "DOSEN") {
                                 item {
                                     Button(
@@ -391,6 +481,31 @@ fun CourseDetailScreen(
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("Buka Sesi Pertemuan")
                                     }
+                                }
+                            }
+
+                            if (sessionState.sessions.isNotEmpty()) {
+                                item {
+                                    OutlinedTextField(
+                                        value = sessionSearchQuery,
+                                        onValueChange = { sessionSearchQuery = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        label = { Text("Cari topik, tanggal, mode, atau status sesi") },
+                                        leadingIcon = {
+                                            Icon(imageVector = Icons.Default.Search, contentDescription = null)
+                                        },
+                                        trailingIcon = {
+                                            if (sessionSearchQuery.isNotEmpty()) {
+                                                IconButton(onClick = { sessionSearchQuery = "" }) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Clear,
+                                                        contentDescription = "Hapus pencarian"
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    )
                                 }
                             }
 
@@ -413,8 +528,16 @@ fun CourseDetailScreen(
                                         } else null
                                     )
                                 }
+                            } else if (filteredSessions.isEmpty()) {
+                                item {
+                                    HadirKuEmptyState(
+                                        icon = Icons.Default.SearchOff,
+                                        title = "Sesi Tidak Ditemukan",
+                                        description = "Tidak ada sesi pertemuan yang cocok dengan kata kunci \"${sessionSearchQuery.trim()}\"."
+                                    )
+                                }
                             } else {
-                                items(sessionState.sessions, key = { it.id }) { session ->
+                                items(filteredSessions, key = { it.id }) { session ->
                                     SessionItemCard(
                                         session = session,
                                         role = role,
@@ -427,6 +550,17 @@ fun CourseDetailScreen(
                         }
 
                         1 -> {
+                            val filteredAssignments = if (assignmentSearchQuery.isNotBlank()) {
+                                val q = assignmentSearchQuery.trim().lowercase()
+                                assignmentState.assignments.filter {
+                                    it.judul.lowercase().contains(q) ||
+                                        it.instruksi.orEmpty().lowercase().contains(q) ||
+                                        it.status.lowercase().contains(q)
+                                }
+                            } else {
+                                assignmentState.assignments
+                            }
+
                             if (role == "DOSEN") {
                                 item {
                                     Button(
@@ -440,6 +574,31 @@ fun CourseDetailScreen(
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("Tambah Tugas Baru")
                                     }
+                                }
+                            }
+
+                            if (assignmentState.assignments.isNotEmpty()) {
+                                item {
+                                    OutlinedTextField(
+                                        value = assignmentSearchQuery,
+                                        onValueChange = { assignmentSearchQuery = it },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        label = { Text("Cari judul, instruksi, atau status tugas") },
+                                        leadingIcon = {
+                                            Icon(imageVector = Icons.Default.Search, contentDescription = null)
+                                        },
+                                        trailingIcon = {
+                                            if (assignmentSearchQuery.isNotEmpty()) {
+                                                IconButton(onClick = { assignmentSearchQuery = "" }) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Clear,
+                                                        contentDescription = "Hapus pencarian"
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    )
                                 }
                             }
 
@@ -462,8 +621,16 @@ fun CourseDetailScreen(
                                         } else null
                                     )
                                 }
+                            } else if (filteredAssignments.isEmpty()) {
+                                item {
+                                    HadirKuEmptyState(
+                                        icon = Icons.Default.SearchOff,
+                                        title = "Tugas Tidak Ditemukan",
+                                        description = "Tidak ada tugas yang cocok dengan kata kunci \"${assignmentSearchQuery.trim()}\"."
+                                    )
+                                }
                             } else {
-                                items(assignmentState.assignments, key = { it.id }) { assignment ->
+                                items(filteredAssignments, key = { it.id }) { assignment ->
                                     AssignmentItemCard(
                                         assignment = assignment,
                                         role = role,
@@ -561,7 +728,7 @@ fun CourseDetailScreen(
                             }
                         }
 
-                        3 -> {
+                        3 -> if (role == "DOSEN") {
                             val recap = sessionState.courseRecap
                             val totalPertemuan = recap?.totalPertemuan ?: sessionState.sessions.size
                             val recapItems = recap?.data.orEmpty()
@@ -664,30 +831,76 @@ fun CourseDetailScreen(
                             }
 
                             if (reportState.reports.isNotEmpty()) {
+                                val filteredReports = if (reportState.searchQuery.isNotBlank()) {
+                                    val q = reportState.searchQuery.trim().lowercase()
+                                    reportState.reports.filter {
+                                        it.fileName.lowercase().contains(q) ||
+                                            it.format.lowercase().contains(q)
+                                    }
+                                } else {
+                                    reportState.reports
+                                }
+
                                 item {
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                                     Text(
-                                        text = "Riwayat Berkas Laporan Lokal (${reportState.reports.size})",
+                                        text = "Riwayat Berkas Laporan Lokal (${filteredReports.size}/${reportState.reports.size})",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                 }
-                                items(reportState.reports, key = { it.fileUri }) { report ->
-                                    LocalReportCard(
-                                        report = report,
-                                        onOpen = {
-                                            runCatching {
-                                                context.startActivity(reportViewModel.getOpenIntent(report))
-                                            }.onFailure {
-                                                Toast.makeText(
-                                                    context,
-                                                    "Tidak ada aplikasi pembuka berkas ${report.format}",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
+
+                                item {
+                                    OutlinedTextField(
+                                        value = reportState.searchQuery,
+                                        onValueChange = { reportViewModel.updateSearchQuery(it) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        singleLine = true,
+                                        label = { Text("Cari nama berkas laporan (.csv / .txt)") },
+                                        leadingIcon = {
+                                            Icon(imageVector = Icons.Default.Search, contentDescription = null)
                                         },
-                                        onDelete = { reportViewModel.deleteReport(report) }
+                                        trailingIcon = {
+                                            if (reportState.searchQuery.isNotEmpty()) {
+                                                IconButton(onClick = { reportViewModel.updateSearchQuery("") }) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Clear,
+                                                        contentDescription = "Hapus pencarian"
+                                                    )
+                                                }
+                                            }
+                                        }
                                     )
+                                }
+
+                                if (filteredReports.isEmpty()) {
+                                    item {
+                                        HadirKuEmptyState(
+                                            icon = Icons.Default.SearchOff,
+                                            title = "Berkas Tidak Ditemukan",
+                                            description = "Tidak ada berkas laporan lokal yang cocok dengan \"${reportState.searchQuery.trim()}\"."
+                                        )
+                                    }
+                                } else {
+                                    items(filteredReports, key = { it.fileUri }) { report ->
+                                        LocalReportCard(
+                                            report = report,
+                                            onPreview = { reportViewModel.openPreview(report) },
+                                            onRename = { renamingReport = report },
+                                            onOpenExternal = {
+                                                runCatching {
+                                                    context.startActivity(reportViewModel.getOpenIntent(report))
+                                                }.onFailure {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "Tidak ada aplikasi pembuka berkas ${report.format}",
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
+                                            },
+                                            onDelete = { deletingReport = report }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -701,43 +914,172 @@ fun CourseDetailScreen(
 @Composable
 private fun LocalReportCard(
     report: LocalReportFile,
-    onOpen: () -> Unit,
+    onPreview: () -> Unit,
+    onRename: () -> Unit,
+    onOpenExternal: () -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpen),
+            .clickable(onClick = onPreview),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = report.fileName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "${report.format} • ${formatFileSize(report.sizeBytes)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Hapus Laporan",
-                    tint = MaterialTheme.colorScheme.error
-                )
+            Text(
+                text = report.fileName,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "${report.format} • ${formatFileSize(report.sizeBytes)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onPreview) {
+                    Icon(
+                        imageVector = Icons.Default.Visibility,
+                        contentDescription = "Pratinjau Isi Laporan"
+                    )
+                }
+                IconButton(onClick = onRename) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Ubah Nama Berkas"
+                    )
+                }
+                IconButton(onClick = onOpenExternal) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = "Buka di Aplikasi Lain"
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Hapus Laporan",
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun ReportPreviewDialog(
+    report: LocalReportFile,
+    content: String?,
+    isLoading: Boolean,
+    onDismiss: () -> Unit,
+    onOpenExternal: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Pratinjau: ${report.fileName}") },
+        text = {
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 120.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = content?.ifBlank { "(Berkas kosong)" } ?: "(Tidak ada isi berkas)",
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Tutup")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onOpenExternal) {
+                Text("Buka di App Lain")
+            }
+        }
+    )
+}
+
+@Composable
+private fun RenameReportDialog(
+    report: LocalReportFile,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val ext = if (report.format.equals("TXT", ignoreCase = true)) "txt" else "csv"
+    val initialBase = report.fileName.removeSuffix(".$ext").removeSuffix(".${ext.uppercase()}")
+    var newName by remember(report) { mutableStateOf(initialBase) }
+    var touched by remember(report) { mutableStateOf(false) }
+    val errorText = if (touched && newName.trim().isEmpty()) {
+        "Nama berkas tidak boleh kosong."
+    } else null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ubah Nama Berkas") },
+        text = {
+            OutlinedTextField(
+                value = newName,
+                onValueChange = {
+                    newName = it
+                    touched = true
+                },
+                singleLine = true,
+                isError = errorText != null,
+                supportingText = {
+                    FieldSupportingText(
+                        errorText = errorText,
+                        helperText = "Ekstensi .$ext akan ditambahkan otomatis"
+                    )
+                },
+                label = { Text("Nama Berkas Baru *") },
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = newName.trim().isNotEmpty(),
+                onClick = {
+                    touched = true
+                    if (newName.trim().isNotEmpty()) {
+                        onConfirm(newName.trim())
+                    }
+                }
+            ) {
+                Text("Simpan")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal")
+            }
+        }
+    )
 }
 
 @Composable
