@@ -1,5 +1,6 @@
 package com.example.aplikasihadirku.view
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,10 +11,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GroupOff
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -66,6 +71,8 @@ fun SessionDetailScreen(
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showEditSessionDialog by remember { mutableStateOf(false) }
     var selectedAttendanceTarget by remember { mutableStateOf<AttendanceItemDto?>(null) }
+    var deletingAttendanceTarget by remember { mutableStateOf<AttendanceItemDto?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
 
     LaunchedEffect(sessionId) {
         viewModel.clearMessages()
@@ -159,6 +166,38 @@ fun SessionDetailScreen(
         )
     }
 
+    deletingAttendanceTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!uiState.isLoading) deletingAttendanceTarget = null },
+            title = { Text("Hapus Data Presensi") },
+            text = {
+                Text("Yakin ingin menghapus catatan presensi untuk ${target.namaLengkap} (${target.nimNidn ?: "-"})?")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !uiState.isLoading,
+                    onClick = {
+                        deletingAttendanceTarget = null
+                        viewModel.deleteAttendance(
+                            sessionId = sessionId,
+                            attendanceId = target.id
+                        )
+                    }
+                ) {
+                    Text("Hapus", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !uiState.isLoading,
+                    onClick = { deletingAttendanceTarget = null }
+                ) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             HadirKuTopBar(
@@ -216,12 +255,52 @@ fun SessionDetailScreen(
                     }
                 }
 
+                val filteredAttendances = if (role == "DOSEN" && searchQuery.isNotBlank()) {
+                    val q = searchQuery.trim().lowercase()
+                    uiState.attendances.filter {
+                        it.namaLengkap.lowercase().contains(q) ||
+                            it.nimNidn.orEmpty().lowercase().contains(q) ||
+                            it.status.lowercase().contains(q)
+                    }
+                } else {
+                    uiState.attendances
+                }
+
                 item {
                     Text(
-                        text = "Daftar Kehadiran (${uiState.attendances.size} Mahasiswa)",
+                        text = if (role == "DOSEN") {
+                            "Daftar Kehadiran (${filteredAttendances.size}/${uiState.attendances.size} Mahasiswa)"
+                        } else {
+                            "Riwayat Kehadiran Anda"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+
+                if (role == "DOSEN") {
+                    item {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            label = { Text("Cari nama, NIM, atau status") },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Default.Search, contentDescription = null)
+                            },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(
+                                            imageVector = Icons.Default.Clear,
+                                            contentDescription = "Hapus pencarian"
+                                        )
+                                    }
+                                }
+                            }
+                        )
+                    }
                 }
 
                 if (uiState.attendances.isEmpty()) {
@@ -232,8 +311,16 @@ fun SessionDetailScreen(
                             description = "Belum ada mahasiswa yang terdaftar pada mata kuliah ini."
                         )
                     }
+                } else if (filteredAttendances.isEmpty()) {
+                    item {
+                        HadirKuEmptyState(
+                            icon = Icons.Default.SearchOff,
+                            title = "Mahasiswa Tidak Ditemukan",
+                            description = "Tidak ada data presensi yang cocok dengan kata kunci \"${searchQuery.trim()}\"."
+                        )
+                    }
                 } else {
-                    items(uiState.attendances, key = { it.mahasiswaId }) { item ->
+                    items(filteredAttendances, key = { it.mahasiswaId }) { item ->
                         AttendanceRecordCard(
                             item = item,
                             canEdit = role == "DOSEN",
@@ -246,7 +333,8 @@ fun SessionDetailScreen(
                                     catatan = item.catatan
                                 )
                             },
-                            onOpenDetailDialog = { selectedAttendanceTarget = item }
+                            onOpenDetailDialog = { selectedAttendanceTarget = item },
+                            onDeleteRecord = { deletingAttendanceTarget = item }
                         )
                     }
                 }
@@ -349,7 +437,8 @@ private fun AttendanceRecordCard(
     canEdit: Boolean,
     isSubmitting: Boolean,
     onQuickStatus: (String) -> Unit,
-    onOpenDetailDialog: () -> Unit
+    onOpenDetailDialog: () -> Unit,
+    onDeleteRecord: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -394,7 +483,9 @@ private fun AttendanceRecordCard(
 
             if (canEdit) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -407,12 +498,30 @@ private fun AttendanceRecordCard(
                         )
                     }
                 }
-                OutlinedButton(
-                    onClick = onOpenDetailDialog,
-                    enabled = !isSubmitting,
-                    modifier = Modifier.fillMaxWidth()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Ubah Status & Catatan")
+                    OutlinedButton(
+                        onClick = onOpenDetailDialog,
+                        enabled = !isSubmitting,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Ubah Status & Catatan")
+                    }
+                    if (item.id > 0) {
+                        IconButton(
+                            onClick = onDeleteRecord,
+                            enabled = !isSubmitting
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = "Hapus Catatan Presensi",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -434,7 +543,12 @@ private fun ManualAttendanceDialog(
         title = { Text("Presensi: ${item.namaLengkap}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     statusPresensiOptions.forEach { st ->
                         FilterChip(
                             selected = selectedStatus == st,
