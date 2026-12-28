@@ -19,3 +19,9 @@ Berikut adalah linimasa pengembangan proyek 0114_HadirKu yang direkonstruksi sec
 🗓️ **Minggu 3 (13 Desember 2026 - 19 Desember 2026)**
 
 * **Dokumentasi Repositori & Sinkronisasi Backend:** Finalisasi dokumentasi `README.md` aplikasi mobile dan penyelarasan riwayat progres dengan repositori backend `0114_API_HadirKu`.
+
+🗓️ **Minggu 4 (28 Desember 2026)**
+
+- **Konfigurasi FileProvider & Jaringan** ( `d5e8ac4`, `58361cc`, `595c22a` ): Menambahkan konfigurasi `FileProvider` pada `AndroidManifest.xml` dan `file_paths.xml` untuk mendukung pembukaan berkas laporan lokal di Android 7–9, serta menambahkan komentar petunjuk konfigurasi `BASE_URL` pada `AppContainer`.
+- **Keamanan Registrasi & CRUDS Laporan Lokal (`REQ-1`, `REQ-3`, `REQ-10`)** ( `9cb5bdc`, `afa8810`, `0ef3805` ): Membatasi pendaftaran mandiri di `RegisterScreen` khusus peran `MAHASISWA`, serta menambahkan fungsi `readReportContent` dan `renameReport` pada `LocalReportHelper` beserta fitur pencarian, pratinjau, dan ubah nama laporan di `ReportViewModel`.
+- **CRUDS Presensi & Pencarian Data (`REQ-5`, `REQ-7`, `REQ-8`)** ( `f3b648a`, `b8425ef`, `9b6de1c`, `0a00aa7`, `45bc1e8` ): Menambahkan endpoint dan fungsi `deleteAttendance` pada `HadirKuApiService`, `HadirKuRepository`, dan `SessionViewModel`, menambahkan kolom pencarian sesi, tugas, dan laporan lokal beserta dialog pratinjau dan ubah nama laporan, serta menambahkan fitur hapus presensi dan perbaikan *scroll* horizontal filter status di `SessionDetailScreen`.
