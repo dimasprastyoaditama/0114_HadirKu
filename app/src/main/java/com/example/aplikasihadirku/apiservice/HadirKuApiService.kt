@@ -136,6 +136,11 @@ interface HadirKuApiService {
         @Body request: ManualAttendanceRequest
     ): Response<BasicResponse>
 
+    @DELETE("api/attendances/{id}")
+    suspend fun deleteAttendance(
+        @Path("id") attendanceId: Int
+    ): Response<BasicResponse>
+
     @GET("api/recaps/course/{courseId}")
     suspend fun getCourseRecap(@Path("courseId") courseId: Int): Response<CourseRecapResponse>
 
