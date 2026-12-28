@@ -150,6 +150,72 @@ class LocalReportHelper(private val context: Context) {
         return reports
     }
 
+    fun readReportContent(report: LocalReportFile): Result<String> {
+        return runCatching {
+            val uri = Uri.parse(report.fileUri)
+            if (uri.scheme == "content") {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    input.bufferedReader(Charsets.UTF_8).readText()
+                } ?: error("Gagal membuka berkas laporan.")
+            } else {
+                val path = uri.path ?: error("Lokasi berkas tidak valid.")
+                val file = File(path)
+                if (!file.exists()) error("Berkas laporan tidak ditemukan.")
+                file.readText(Charsets.UTF_8)
+            }
+        }
+    }
+
+    fun renameReport(report: LocalReportFile, rawNewName: String): Result<LocalReportFile> {
+        return runCatching {
+            val ext = if (report.format.equals("TXT", ignoreCase = true)) "txt" else "csv"
+            val trimmed = rawNewName.trim()
+            if (trimmed.isEmpty()) error("Nama berkas tidak boleh kosong.")
+
+            val withoutExt = if (trimmed.endsWith(".$ext", ignoreCase = true)) {
+                trimmed.dropLast(ext.length + 1)
+            } else {
+                trimmed.substringBeforeLast('.', trimmed)
+            }
+            val sanitizedBase = withoutExt
+                .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                .trim()
+                .ifBlank { error("Nama berkas tidak valid.") }
+            val finalName = "$sanitizedBase.$ext"
+
+            val uri = Uri.parse(report.fileUri)
+            if (uri.scheme == "content") {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, finalName)
+                }
+                val updatedRows = context.contentResolver.update(uri, values, null, null)
+                if (updatedRows <= 0) {
+                    error("Gagal mengubah nama berkas. Pastikan nama belum digunakan.")
+                }
+                report.copy(
+                    fileName = finalName,
+                    lastModified = System.currentTimeMillis()
+                )
+            } else {
+                val path = uri.path ?: error("Lokasi berkas tidak valid.")
+                val sourceFile = File(path)
+                if (!sourceFile.exists()) error("Berkas sumber tidak ditemukan.")
+                val targetFile = File(sourceFile.parentFile, finalName)
+                if (targetFile.exists() && targetFile.absolutePath != sourceFile.absolutePath) {
+                    error("Berkas dengan nama \"$finalName\" sudah ada.")
+                }
+                if (!sourceFile.renameTo(targetFile)) {
+                    error("Gagal mengubah nama berkas.")
+                }
+                report.copy(
+                    fileName = finalName,
+                    fileUri = Uri.fromFile(targetFile).toString(),
+                    lastModified = targetFile.lastModified()
+                )
+            }
+        }
+    }
+
     fun deleteReport(report: LocalReportFile): Boolean {
         return runCatching {
             val uri = Uri.parse(report.fileUri)
